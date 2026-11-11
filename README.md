@@ -27,6 +27,7 @@
 Sketch, wireframe, mockup y demás material de diseño del equipo:
 [Carpeta de Drive del equipo](https://drive.google.com/drive/folders/1xR_uXHBmCtapYyAKesBxrgiL0XQPg-tE?usp=drive_link)
 
+[Implementación Easter Egg](https://docs.google.com/document/d/1TCpySGTrho_xuEusXpnL3jl4OUy-alwqnfyMTL82FHQ/edit?usp=drive_link)
 
 [Trello](https://trello.com/b/wayHibfA/movixapp)
 
