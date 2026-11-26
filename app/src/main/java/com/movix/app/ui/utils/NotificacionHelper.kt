@@ -21,7 +21,7 @@ object NotificacionHelper {
                 CHANNEL_NAME,
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Canal para avisos de stock mínimo en Movix"
+                description = "Canal para avisos de stock mínimo en HelloKaiju"
             }
             notificationManager.createNotificationChannel(channel)
         }

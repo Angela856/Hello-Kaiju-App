@@ -3,6 +3,11 @@ package com.movix.app.model
 data class FormularioLoginEstado(
     val correo: String = "",
     val contrasenia: String = "",
-    val usuarioSeleccionado: Usuario? = null,
-    val error: String? = null
+    val errorCorreo: String? = null,
+    val errorContrasenia: String? = null,
+    val errorCredenciales: String? = null,
+    val usuarioSeleccionado: Usuario? = null
 )
+
+
+

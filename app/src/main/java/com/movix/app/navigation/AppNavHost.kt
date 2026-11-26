@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +20,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.movix.app.model.Usuario
 import com.movix.app.remote.PokeApiClient
 import com.movix.app.repository.PokemonRepository
 import com.movix.app.ui.screen.PantallaAlertas
@@ -27,6 +29,7 @@ import com.movix.app.ui.screen.PantallaCatalogo
 import com.movix.app.ui.screen.PantallaDetalleProducto
 import com.movix.app.ui.screen.PantallaEscaner
 import com.movix.app.ui.screen.PantallaFormularioProducto
+import com.movix.app.ui.screen.PantallaGestionUsuarios
 import com.movix.app.ui.screen.PantallaLogin
 import com.movix.app.ui.screen.PantallaMovimiento
 import com.movix.app.ui.screen.PantallaPokedex
@@ -45,7 +48,9 @@ fun AppNavHost(
     val rutaActual = navBackStackEntry?.destination?.route
 
     val estadoLogin by loginViewModel.estadoFormulario.collectAsStateWithLifecycle()
-    val nombreUsuarioActivo = estadoLogin.usuarioSeleccionado?.nombre ?: "Usuario"
+    val usuarioActivo = estadoLogin.usuarioSeleccionado
+    val nombreUsuarioActivo = usuarioActivo?.nombre ?: "Usuario"
+    val esAdmin = usuarioActivo?.rol == Usuario.Rol.ADMINISTRADOR
 
     Scaffold(
         bottomBar = {
@@ -87,7 +92,6 @@ fun AppNavHost(
                         icon = { Icon(Icons.Default.Notifications, contentDescription = "Alertas") },
                         label = { Text("Alertas") }
                     )
-                    // --- Botón de acceso a la Pokédex ---
                     NavigationBarItem(
                         selected = rutaActual == Rutas.Pokedex.ruta,
                         onClick = {
@@ -100,6 +104,20 @@ fun AppNavHost(
                         icon = { Icon(Icons.Default.Info, contentDescription = "Pokédex") },
                         label = { Text("Pokédex") }
                     )
+                    if (esAdmin) {
+                        NavigationBarItem(
+                            selected = rutaActual == Rutas.GestionUsuarios.ruta,
+                            onClick = {
+                                navController.navigate(Rutas.GestionUsuarios.ruta) {
+                                    popUpTo(Rutas.Catálogo.ruta) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(Icons.Default.Person, contentDescription = "Usuarios") },
+                            label = { Text("Usuarios") }
+                        )
+                    }
                 }
             }
         }
@@ -123,6 +141,7 @@ fun AppNavHost(
 
             composable("bienvenida") {
                 PantallaBienvenida(
+                    esAdmin = esAdmin,
                     onNavegarACatalogo = {
                         navController.navigate(Rutas.Catálogo.ruta)
                     },
@@ -134,8 +153,19 @@ fun AppNavHost(
                     },
                     onNavegarAEscaner = {
                         navController.navigate(Rutas.Escaner.ruta)
+                    },
+                    onNavegarAGestionUsuarios = {
+                        navController.navigate(Rutas.GestionUsuarios.ruta)
                     }
                 )
+            }
+
+            composable(Rutas.GestionUsuarios.ruta) {
+                if (esAdmin) {
+                    PantallaGestionUsuarios(
+                        onVolver = { navController.popBackStack() }
+                    )
+                }
             }
 
             composable(Rutas.Escaner.ruta) {
@@ -173,13 +203,12 @@ fun AppNavHost(
             }
 
             composable(Rutas.Alertas.ruta) {
-                val productos by inventarioViewModel.productosFiltrados.collectAsStateWithLifecycle()
+                val productos by inventarioViewModel.todosLosProductos.collectAsStateWithLifecycle()
                 PantallaAlertas(
                     productos = productos
                 )
             }
 
-            // --- Grafo de navegación para la Pokédex ---
             composable(Rutas.Pokedex.ruta) {
                 val pokedexViewModel: PokedexViewModel = viewModel(
                     factory = viewModelFactory {
@@ -196,7 +225,7 @@ fun AppNavHost(
                 arguments = listOf(navArgument("codigoProducto") { type = NavType.StringType })
             ) { backStackEntry ->
                 val codigoProducto = backStackEntry.arguments?.getString("codigoProducto")
-                val productos by inventarioViewModel.productosFiltrados.collectAsStateWithLifecycle()
+                val productos by inventarioViewModel.todosLosProductos.collectAsStateWithLifecycle()
                 val productoEncontrado = productos.find { it.codigo == codigoProducto }
 
                 if (productoEncontrado != null) {

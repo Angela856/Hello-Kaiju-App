@@ -8,6 +8,7 @@ sealed class Rutas(val ruta: String) {
     object FormularioProducto : Rutas("formulario_producto")
     object DetalleProducto : Rutas("detalle_producto")
     object Escaner : Rutas("escaner")
+    object Pokedex : Rutas("pokedex")
 
-    object Pokedex : Rutas("pokedex") // <-- Agregado para la Pokédex
+    object GestionUsuarios : Rutas("gestion_usuarios")
 }

@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Movix"
+rootProject.name = "HelloKaiju"
 include(":app")

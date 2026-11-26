@@ -32,6 +32,13 @@ class InventarioViewModel(
     private val _estadoFormularioMovimiento = MutableStateFlow(FormularioMovimientoEstado())
     val estadoFormularioMovimiento: StateFlow<FormularioMovimientoEstado> = _estadoFormularioMovimiento.asStateFlow()
 
+    // Lista completa sin filtros para Alertas, Detalle y Escáner
+    val todosLosProductos: StateFlow<List<Producto>> = repository.productos
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
 
     val productosFiltrados: StateFlow<List<Producto>> = combine(
         repository.productos,
@@ -62,7 +69,6 @@ class InventarioViewModel(
             initialValue = emptyList()
         )
 
-
     val movimientos: StateFlow<List<Movimiento>> = repository.movimientos
         .stateIn(
             scope = viewModelScope,
@@ -77,7 +83,6 @@ class InventarioViewModel(
     fun seleccionarCategoria(categoria: String) {
         _categoriaSeleccionada.value = categoria
     }
-
 
     fun onProductoMovimientoChanged(codigo: String) {
         _estadoFormularioMovimiento.update {
@@ -163,7 +168,6 @@ class InventarioViewModel(
             }
         }
     }
-
 
     fun registrarMovimiento(
         codigoProducto: String,

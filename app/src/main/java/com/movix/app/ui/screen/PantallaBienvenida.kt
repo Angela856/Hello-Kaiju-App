@@ -11,10 +11,12 @@ import com.movix.app.ui.components.LogoAnimadoKaiju
 
 @Composable
 fun PantallaBienvenida(
+    esAdmin: Boolean = false,
     onNavegarACatalogo: () -> Unit,
     onNavegarAAlertas: () -> Unit,
     onNavegarAFormulario: () -> Unit,
     onNavegarAEscaner: () -> Unit,
+    onNavegarAGestionUsuarios: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -88,6 +90,19 @@ fun PantallaBienvenida(
                     .height(50.dp)
             ) {
                 Text("Agregar Nuevo Producto")
+            }
+
+            if (esAdmin) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedButton(
+                    onClick = onNavegarAGestionUsuarios,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text("Gestión de Usuarios")
+                }
             }
         }
     }
