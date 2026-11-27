@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+*.jks
+*.keystore
+
+keystore.properties
+!llaves/practica-curso.jks
