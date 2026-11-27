@@ -195,10 +195,23 @@ UsuarioRepositoryTest.kt
 
 ### Pruebas instrumentadas
 
-| Prueba | Estado |
+| Prueba | Resultado |
 |---|---|
-| Verificación del contexto y paquete de la aplicación | Implementada |
-| Segunda prueba funcional de interfaz | Pendiente de implementación |
+| Verificación del contexto de la aplicación | Aprobada |
+| Visualización de los elementos del login | Aprobada |
+| Validación de campos vacíos | Aprobada |
+| Validación de correo electrónico inválido | Aprobada |
+
+### Resultados de las pruebas
+
+- Pruebas unitarias: 7 de 7 aprobadas.
+- Pruebas instrumentadas: 4 de 4 aprobadas.
+- Total: 11 pruebas aprobadas.
+- Pruebas fallidas: 0.
+- Porcentaje de éxito: 100 %.
+- Emulador: Medium Phone API 37.0.
+- Resultado de compilación: BUILD SUCCESSFUL.
+
 
 ### Ejecutar pruebas unitarias
 
