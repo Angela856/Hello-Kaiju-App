@@ -1,8 +1,12 @@
+
 package com.movix.app.ui.screen
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -14,7 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,6 +35,11 @@ fun PantallaLogin(
 ) {
     val estado by viewModel.estadoFormulario.collectAsStateWithLifecycle()
 
+    // Controlar la visibilidad de la contraseña
+    var mostrarContrasenia by remember {
+        mutableStateOf(false)
+    }
+
     LaunchedEffect(estado.usuarioSeleccionado) {
         if (estado.usuarioSeleccionado != null) {
             onLoginExitoso()
@@ -37,11 +49,14 @@ fun PantallaLogin(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // --- LOGO KAIJU (Recuerda guardar el archivo en minúsculas: kaijuicon.png en res/drawable) ---
+
+        // --- LOGO KAIJU ---
         Image(
             painter = painterResource(id = R.drawable.logo_kaiju),
             contentDescription = "Logo Kaiju",
@@ -61,24 +76,43 @@ fun PantallaLogin(
             modifier = Modifier.padding(vertical = 12.dp)
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Text(
+            text = "Bienvenido a Kaiju",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-        // --- CAMPO CORREO / USUARIO / ID ---
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // --- CAMPO CORREO ELECTRÓNICO ---
         OutlinedTextField(
             value = estado.correo,
-            onValueChange = { viewModel.onCorreoChanged(it) },
-            label = { Text("Correo, Usuario o ID") },
-            leadingIcon = { Icon(Icons.Default.Person, contentDescription = "Correo o Usuario") },
-            isError = estado.errorCorreo != null || estado.errorCredenciales != null,
+            onValueChange = viewModel::onCorreoChanged,
+            label = {
+                Text("Correo electrónico")
+            },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = "Correo"
+                )
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next
+            ),
+            isError = estado.errorCorreo != null ||
+                    estado.errorCredenciales != null,
             supportingText = {
-                if (estado.errorCorreo != null) {
+                estado.errorCorreo?.let { error ->
                     Text(
-                        text = estado.errorCorreo!!,
+                        text = error,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
             },
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -87,28 +121,68 @@ fun PantallaLogin(
         // --- CAMPO CONTRASEÑA ---
         OutlinedTextField(
             value = estado.contrasenia,
-            onValueChange = { viewModel.onContraseniaChanged(it) },
-            label = { Text("Contraseña") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Contraseña") },
-            visualTransformation = PasswordVisualTransformation(),
-            isError = estado.errorContrasenia != null || estado.errorCredenciales != null,
-            supportingText = {
-                if (estado.errorContrasenia != null) {
+            onValueChange = viewModel::onContraseniaChanged,
+            label = {
+                Text("Contraseña")
+            },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = null
+                )
+            },
+
+            // Mostrar u ocultar contraseña
+            trailingIcon = {
+                TextButton(
+                    onClick = {
+                        mostrarContrasenia = !mostrarContrasenia
+                    }
+                ) {
                     Text(
-                        text = estado.errorContrasenia!!,
+                        text = if (mostrarContrasenia) {
+                            "Ocultar"
+                        } else {
+                            "Mostrar"
+                        }
+                    )
+                }
+            },
+
+            visualTransformation = if (mostrarContrasenia) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+
+            isError = estado.errorContrasenia != null ||
+                    estado.errorCredenciales != null,
+
+            supportingText = {
+                estado.errorContrasenia?.let { error ->
+                    Text(
+                        text = error,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
             },
+
             singleLine = true,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
         // --- ERROR GENERAL DE CREDENCIALES ---
-        if (estado.errorCredenciales != null) {
+        estado.errorCredenciales?.let { error ->
             Spacer(modifier = Modifier.height(8.dp))
+
             Text(
-                text = estado.errorCredenciales!!,
+                text = error,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -118,12 +192,14 @@ fun PantallaLogin(
 
         // --- BOTÓN INGRESAR ---
         Button(
-            onClick = { viewModel.validarEIniciarSesion() },
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Black),
-            shape = RoundedCornerShape(8.dp),
+            onClick = viewModel::validarEIniciarSesion,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Black
+            ),
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(52.dp)
         ) {
             Text(
                 text = "Ingresar",
@@ -131,5 +207,13 @@ fun PantallaLogin(
                 fontWeight = FontWeight.Bold
             )
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = "Kaiju · Gestión de inventarios",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

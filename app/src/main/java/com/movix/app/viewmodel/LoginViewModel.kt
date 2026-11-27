@@ -1,3 +1,4 @@
+
 package com.movix.app.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -20,10 +21,14 @@ class LoginViewModel(
         var usuarioLogueado: Usuario? = null
     }
 
-    private val _estadoFormulario = MutableStateFlow(FormularioLoginEstado())
-    val estadoFormulario: StateFlow<FormularioLoginEstado> = _estadoFormulario.asStateFlow()
+    private val _estadoFormulario =
+        MutableStateFlow(FormularioLoginEstado())
 
-    private val emailRegex = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+    val estadoFormulario: StateFlow<FormularioLoginEstado> =
+        _estadoFormulario.asStateFlow()
+
+    private val emailRegex =
+        Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
     fun onCorreoChanged(nuevoCorreo: String) {
         _estadoFormulario.update {
@@ -46,23 +51,33 @@ class LoginViewModel(
     }
 
     fun validarEIniciarSesion() {
+
         val entrada = _estadoFormulario.value.correo.trim()
-        val contrasenia = _estadoFormulario.value.contrasenia.trim()
+        val contrasenia = _estadoFormulario.value.contrasenia
 
-        // 1. Validar cada campo individualmente
+        // 1. Validar correo electrónico
         val errorCorreo = when {
-            entrada.isBlank() -> "Ingresa tu correo, usuario o ID."
-            entrada.contains("@") && !emailRegex.matches(entrada) ->
+            entrada.isBlank() ->
+                "Ingresa tu correo electrónico."
+
+            !emailRegex.matches(entrada) ->
                 "El formato del correo electrónico no es válido."
+
             else -> null
         }
 
+        // 2. Validar contraseña
         val errorContrasenia = when {
-            contrasenia.isBlank() -> "Ingresa tu contraseña."
-            contrasenia.length < 4 -> "La contraseña debe tener al menos 4 caracteres."
+            contrasenia.isBlank() ->
+                "Ingresa tu contraseña."
+
+            contrasenia.length < 4 ->
+                "La contraseña debe tener al menos 4 caracteres."
+
             else -> null
         }
 
+        // Mostrar errores de validación
         if (errorCorreo != null || errorContrasenia != null) {
             _estadoFormulario.update {
                 it.copy(
@@ -74,23 +89,28 @@ class LoginViewModel(
             return
         }
 
-        // 2. Autenticar contra el backend (con respaldo automático en DatosDePrueba)
+        // 3. Autenticar contra el repositorio
         viewModelScope.launch {
             try {
-                val usuarioEncontrado = usuarioRepository.autenticar(entrada, contrasenia)
+                val usuarioEncontrado =
+                    usuarioRepository.autenticar(
+                        entrada,
+                        contrasenia
+                    )
 
                 if (usuarioEncontrado == null) {
                     _estadoFormulario.update {
                         it.copy(
                             errorCorreo = null,
                             errorContrasenia = null,
-                            errorCredenciales = "Correo/usuario o contraseña incorrectos."
+                            errorCredenciales =
+                                "Correo o contraseña incorrectos."
                         )
                     }
                     return@launch
                 }
 
-                // 3. Autenticación exitosa
+                // 4. Autenticación exitosa
                 SesionActual.usuarioLogueado = usuarioEncontrado
 
                 _estadoFormulario.update {
@@ -101,16 +121,19 @@ class LoginViewModel(
                         errorCredenciales = null
                     )
                 }
+
             } catch (e: Exception) {
                 _estadoFormulario.update {
                     it.copy(
-                        errorCredenciales = e.message ?: "Error al conectar con el servidor."
+                        errorCredenciales = e.message
+                            ?: "Error al conectar con el servidor."
                     )
                 }
             }
         }
     }
 
+    // 5. Cerrar sesión
     fun cerrarSesion() {
         TokenManager.limpiar()
         SesionActual.usuarioLogueado = null
