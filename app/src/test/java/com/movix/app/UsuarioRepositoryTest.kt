@@ -115,8 +115,8 @@ class UsuarioRepositoryTest {
                 throw NotImplementedError()
 
             override suspend fun listarUsuarios(): List<UsuarioResponseDto> = listOf(
-                UsuarioResponseDto(2L, "Charlie Gonzalez (Ventas)", "ventas@kaiju.com", "CLIENTE", activo = true),
-                UsuarioResponseDto(3L, "Marta Torres (Bodega)", "bodega@kaiju.com", "ENCARGADO_INVENTARIO", activo = true),
+                UsuarioResponseDto(2L, "Charlie Gonzalez (Ventas)", "ventas@kaiju.com", "VENDEDOR", activo = true),
+                UsuarioResponseDto(3L, "Marta Torres (Bodega)", "bodega@kaiju.com", "ENCARGADO ", activo = true),
                 UsuarioResponseDto(4L, "Inactivo", "inactivo@kaiju.com", "CLIENTE", activo = false)
             )
 

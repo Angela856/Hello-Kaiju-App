@@ -104,7 +104,7 @@ class GestionUsuariosViewModelTest {
         val contraseniasEnviadas = mutableListOf<String>()
         var consultas = 0
             private set
-        private val usuario = UsuarioResponseDto(1L, "Ana", "ana@example.com", "CLIENTE", true)
+        private val usuario = UsuarioResponseDto(1L, "Ana", "ana@example.com", "ADMIN", true)
 
         override suspend fun listarUsuarios(): List<UsuarioResponseDto> {
             consultas++
@@ -113,14 +113,14 @@ class GestionUsuariosViewModelTest {
             return listOf(usuario)
         }
 
-        override suspend fun registrarCliente(request: RegistroUsuarioRequest): Response<UsuarioResponseDto> {
+        override suspend fun registrarAdmin(request: RegistroUsuarioRequest): Response<UsuarioResponseDto> {
             contraseniasEnviadas.add(request.password)
             guardado.await()
             return Response.success(usuario)
         }
 
         override suspend fun login(request: LoginRequest) = throw NotImplementedError()
-        override suspend fun registrarAdmin(request: RegistroUsuarioRequest) = throw NotImplementedError()
+        override suspend fun registrarCliente(request: RegistroUsuarioRequest) = throw NotImplementedError()
         override suspend fun actualizarUsuario(id: Long, request: UsuarioUpdateRequest) = throw NotImplementedError()
         override suspend fun desactivarUsuario(id: Long) = throw NotImplementedError()
     }
