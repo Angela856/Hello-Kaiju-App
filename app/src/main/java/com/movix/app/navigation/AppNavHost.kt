@@ -33,14 +33,20 @@ import com.movix.app.ui.screen.PantallaGestionUsuarios
 import com.movix.app.ui.screen.PantallaLogin
 import com.movix.app.ui.screen.PantallaMovimiento
 import com.movix.app.ui.screen.PantallaPokedex
-import com.movix.app.viewmodel.InventarioViewModel
+import com.movix.app.repository.InventarioRepository
+import com.movix.app.viewmodel.CatalogoViewModel
+import com.movix.app.viewmodel.MovimientoViewModel
+import com.movix.app.viewmodel.AlertasViewModel
+import com.movix.app.viewmodel.DetalleProductoViewModel
+import com.movix.app.viewmodel.EscanerViewModel
+import com.movix.app.viewmodel.FormularioProductoViewModel
 import com.movix.app.viewmodel.LoginViewModel
 import com.movix.app.viewmodel.PokedexViewModel
 
 @Composable
 fun AppNavHost(
     loginViewModel: LoginViewModel,
-    inventarioViewModel: InventarioViewModel
+    inventarioRepository: InventarioRepository
 ) {
     val navController = rememberNavController()
 
@@ -169,8 +175,16 @@ fun AppNavHost(
             }
 
             composable(Rutas.Escaner.ruta) {
+                val vm: EscanerViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            EscanerViewModel(inventarioRepository)
+                        }
+                    }
+                )
+
                 PantallaEscaner(
-                    viewModel = inventarioViewModel,
+                    viewModel = vm,
                     onProductoClick = { producto ->
                         navController.navigate("${Rutas.DetalleProducto.ruta}/${producto.codigo}")
                     },
@@ -184,8 +198,16 @@ fun AppNavHost(
             }
 
             composable(Rutas.Catálogo.ruta) {
+                val vm: CatalogoViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            CatalogoViewModel(inventarioRepository)
+                        }
+                    }
+                )
+
                 PantallaCatalogo(
-                    viewModel = inventarioViewModel,
+                    viewModel = vm,
                     onProductoClick = { producto ->
                         navController.navigate("${Rutas.DetalleProducto.ruta}/${producto.codigo}")
                     },
@@ -196,16 +218,33 @@ fun AppNavHost(
             }
 
             composable(Rutas.Movimiento.ruta) {
+                val vm: MovimientoViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            MovimientoViewModel(inventarioRepository)
+                        }
+                    }
+                )
+
                 PantallaMovimiento(
-                    viewModel = inventarioViewModel,
+                    viewModel = vm,
                     usuarioActivoNombre = nombreUsuarioActivo
                 )
             }
 
             composable(Rutas.Alertas.ruta) {
-                val productos by inventarioViewModel.todosLosProductos.collectAsStateWithLifecycle()
+                val vm: AlertasViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            AlertasViewModel(inventarioRepository)
+                        }
+                    }
+                )
+
+                val productos by vm.productosEnAlerta.collectAsStateWithLifecycle()
+
                 PantallaAlertas(
-                    productos = productos
+                    productosEnAlerta = productos
                 )
             }
 
@@ -225,8 +264,19 @@ fun AppNavHost(
                 arguments = listOf(navArgument("codigoProducto") { type = NavType.StringType })
             ) { backStackEntry ->
                 val codigoProducto = backStackEntry.arguments?.getString("codigoProducto")
-                val productos by inventarioViewModel.todosLosProductos.collectAsStateWithLifecycle()
-                val productoEncontrado = productos.find { it.codigo == codigoProducto }
+                val vm: DetalleProductoViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            DetalleProductoViewModel(
+                                inventarioRepository,
+                                codigoProducto.orEmpty()
+                            )
+                        }
+                    }
+                )
+
+                val resultado by vm.producto.collectAsStateWithLifecycle()
+                val productoEncontrado = resultado
 
                 if (productoEncontrado != null) {
                     PantallaDetalleProducto(
@@ -244,9 +294,19 @@ fun AppNavHost(
                 })
             ) { backStackEntry ->
                 val codigoInicial = backStackEntry.arguments?.getString("codigo") ?: ""
+                val vm: FormularioProductoViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer {
+                            FormularioProductoViewModel(
+                                inventarioRepository,
+                                codigoInicial
+                            )
+                        }
+                    }
+                )
+
                 PantallaFormularioProducto(
-                    viewModel = inventarioViewModel,
-                    codigoInicial = codigoInicial,
+                    viewModel = vm,
                     onProductoGuardado = {
                         navController.popBackStack()
                     },

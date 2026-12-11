@@ -42,10 +42,9 @@ import com.movix.app.ui.utils.NotificacionHelper
 
 @Composable
 fun PantallaAlertas(
-    productos: List<Producto>,
+    productosEnAlerta: List<Producto>,
     modifier: Modifier = Modifier
 ) {
-    val productosEnAlerta = productos.filter { it.enAlerta }
 
     val context = LocalContext.current
     var permisoNotificacionConcedido by remember {

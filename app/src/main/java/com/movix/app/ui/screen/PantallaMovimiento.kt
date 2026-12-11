@@ -16,15 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.movix.app.model.Movimiento
-import com.movix.app.viewmodel.InventarioViewModel
+import com.movix.app.viewmodel.MovimientoViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaMovimiento(
-    viewModel: InventarioViewModel,
+    viewModel: MovimientoViewModel,
     usuarioActivoNombre: String
 ) {
-    val productos by viewModel.productosFiltrados.collectAsState()
+    val productos by viewModel.productos.collectAsState()
     val estadoForm by viewModel.estadoFormularioMovimiento.collectAsState()
     val movimientos by viewModel.movimientos.collectAsState()
     var dropdownProductosExpandido by remember { mutableStateOf(false) }

@@ -76,12 +76,12 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.movix.app.model.Producto
-import com.movix.app.viewmodel.InventarioViewModel
+import com.movix.app.viewmodel.EscanerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaEscaner(
-    viewModel: InventarioViewModel,
+    viewModel: EscanerViewModel,
     onProductoClick: (Producto) -> Unit,
     onAgregarProductoConCodigo: (String) -> Unit,
     onVolver: () -> Unit,
@@ -108,11 +108,9 @@ fun PantallaEscaner(
         }
     }
 
-    var codigoEscaneado by remember { mutableStateOf("") }
-    val productos by viewModel.productosFiltrados.collectAsState()
-    val productoEncontrado = productos.find { it.codigo.equals(codigoEscaneado.trim(), ignoreCase = true) }
-
-    val codigosMuestra = listOf("KJ-POL-01", "KJ-POL-02", "KJ-PLE-01", "KJ-BAG-01", "KJ-PLE-04", "PRD-9999")
+    val codigoEscaneado by viewModel.codigo.collectAsState()
+    val resultado by viewModel.productoEncontrado.collectAsState()
+    val productoEncontrado = resultado
 
     val infiniteTransition = rememberInfiniteTransition(label = "animacion_escaner")
     val offsetY by infiniteTransition.animateFloat(
@@ -199,11 +197,7 @@ fun PantallaEscaner(
                 ) {
                     if (tienePermisoCamara) {
                         CamaraPreviewView(
-                            onCodigoDetectado = { codigo ->
-                                if (codigo.isNotBlank() && codigo != codigoEscaneado) {
-                                    codigoEscaneado = codigo
-                                }
-                            },
+                            onCodigoDetectado = viewModel::onCodigoDetectado,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
@@ -245,10 +239,7 @@ fun PantallaEscaner(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedButton(
-                    onClick = {
-                        val codigoAleatorio = codigosMuestra.random()
-                        codigoEscaneado = codigoAleatorio
-                    },
+                    onClick = viewModel::simularEscaneo,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null)
@@ -260,7 +251,7 @@ fun PantallaEscaner(
             // Campo manual para ver/editar código detectado
             OutlinedTextField(
                 value = codigoEscaneado,
-                onValueChange = { codigoEscaneado = it },
+                onValueChange = viewModel::actualizarCodigo,
                 label = { Text("Código Detectado por Cámara / Manual") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
