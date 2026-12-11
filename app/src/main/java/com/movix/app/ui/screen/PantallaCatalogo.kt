@@ -17,12 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.movix.app.model.Producto
-import com.movix.app.viewmodel.InventarioViewModel
+import com.movix.app.viewmodel.CatalogoViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaCatalogo(
-    viewModel: InventarioViewModel,
+    viewModel: CatalogoViewModel,
     onProductoClick: (Producto) -> Unit,
     onAgregarProductoClick: () -> Unit
 ) {

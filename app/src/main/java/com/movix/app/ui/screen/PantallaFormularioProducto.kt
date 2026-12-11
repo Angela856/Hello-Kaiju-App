@@ -11,26 +11,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.movix.app.model.Producto
-import com.movix.app.viewmodel.InventarioViewModel
+import com.movix.app.viewmodel.FormularioProductoViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaFormularioProducto(
-    viewModel: InventarioViewModel,
-    codigoInicial: String = "",
+    viewModel: FormularioProductoViewModel,
     onProductoGuardado: () -> Unit,
     onVolver: () -> Unit,
 ) {
-    var codigo by remember(codigoInicial) { mutableStateOf(codigoInicial) }
-    var nombre by remember { mutableStateOf("") }
-    var descripcion by remember { mutableStateOf("") }
-    var categoria by remember { mutableStateOf("Anime") }
-    var precio by remember { mutableStateOf("") }
-    var stockActual by remember { mutableStateOf("") }
-    var stockMinimo by remember { mutableStateOf("5") }
-
-    val categorias = listOf("Anime", "Deportes Anime", "Cultura Pop", "Accesorios", "Exclusivos", "Insumos")
+    val estado by viewModel.estado.collectAsState()
+    val categorias = viewModel.categorias
     var dropdownCategoriasExpandido by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -57,22 +48,22 @@ fun PantallaFormularioProducto(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedTextField(
-                value = codigo,
-                onValueChange = { codigo = it },
+                value = estado.codigo,
+                onValueChange = viewModel::onCodigoChanged,
                 label = { Text("Código de Producto") },
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
-                value = nombre,
-                onValueChange = { nombre = it },
+                value = estado.nombre,
+                onValueChange = viewModel::onNombreChanged,
                 label = { Text("Nombre") },
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
-                value = descripcion,
-                onValueChange = { descripcion = it },
+                value = estado.descripcion,
+                onValueChange = viewModel::onDescripcionChanged,
                 label = { Text("Descripción") },
                 modifier = Modifier.fillMaxWidth()
             )
@@ -82,7 +73,7 @@ fun PantallaFormularioProducto(
                 onExpandedChange = { dropdownCategoriasExpandido = !dropdownCategoriasExpandido }
             ) {
                 OutlinedTextField(
-                    value = categoria,
+                    value = estado.categoria,
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Categoría") },
@@ -100,7 +91,7 @@ fun PantallaFormularioProducto(
                         DropdownMenuItem(
                             text = { Text(cat) },
                             onClick = {
-                                categoria = cat
+                                viewModel.onCategoriaChanged(cat)
                                 dropdownCategoriasExpandido = false
                             }
                         )
@@ -109,44 +100,41 @@ fun PantallaFormularioProducto(
             }
 
             OutlinedTextField(
-                value = precio,
-                onValueChange = { precio = it },
+                value = estado.precio,
+                onValueChange = viewModel::onPrecioChanged,
                 label = { Text("Precio") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
-                value = stockActual,
-                onValueChange = { stockActual = it },
+                value = estado.stockActual,
+                onValueChange = viewModel::onStockActualChanged,
                 label = { Text("Stock Actual") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
 
             OutlinedTextField(
-                value = stockMinimo,
-                onValueChange = { stockMinimo = it },
+                value = estado.stockMinimo,
+                onValueChange = viewModel::onStockMinimoChanged,
                 label = { Text("Stock Mínimo") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
 
+            estado.error?.let { mensaje ->
+                Text(
+                    text = mensaje,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+
             Button(
                 onClick = {
-                    val producto = Producto(
-                        codigo = codigo.ifBlank { "PRD-${(1000..9999).random()}" },
-                        nombre = nombre,
-                        descripcion = descripcion,
-                        categoria = categoria,
-                        tipo = "Estándar",
-                        precio = precio.toIntOrNull() ?: 0,
-                        stockActual = stockActual.toIntOrNull() ?: 0,
-                        stockMinimo = stockMinimo.toIntOrNull() ?: 0
-                    )
-                    viewModel.agregarProducto(producto) {}
-                    onProductoGuardado()
+                    viewModel.guardar(onProductoGuardado)
                 },
+                enabled = !estado.guardando,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Guardar Producto")
