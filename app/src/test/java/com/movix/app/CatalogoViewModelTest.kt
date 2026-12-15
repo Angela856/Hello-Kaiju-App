@@ -4,7 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.movix.app.fakes.FakeProductoDao
 import com.movix.app.fakes.FakeMovimientoDao
 import com.movix.app.model.Producto
-import com.movix.app.repository.InventarioRepository
+import com.movix.app.fakes.inventarioParaPruebas
 import com.movix.app.viewmodel.CatalogoViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +39,7 @@ class CatalogoViewModelTest {
             categoria = "Accesorios"
         )
 
-        val repository = InventarioRepository(
+        val repository = inventarioParaPruebas(
             FakeProductoDao(listOf(polera, bolso)),
             FakeMovimientoDao()
         )

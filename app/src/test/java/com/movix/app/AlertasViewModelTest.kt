@@ -4,7 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.movix.app.fakes.FakeProductoDao
 import com.movix.app.fakes.FakeMovimientoDao
 import com.movix.app.model.Producto
-import com.movix.app.repository.InventarioRepository
+import com.movix.app.fakes.inventarioParaPruebas
 import com.movix.app.viewmodel.AlertasViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,12 +45,12 @@ class AlertasViewModelTest {
             )
         )
 
-        val repository = InventarioRepository(
+        val repository = inventarioParaPruebas(
             FakeProductoDao(productos),
             FakeMovimientoDao()
         )
 
-        val vm = AlertasViewModel(repository)
+        val vm = AlertasViewModel(repository) { true }
 
         try {
             backgroundScope.launch(

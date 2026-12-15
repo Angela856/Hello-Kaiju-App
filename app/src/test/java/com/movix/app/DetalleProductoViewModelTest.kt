@@ -4,7 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.movix.app.fakes.FakeProductoDao
 import com.movix.app.fakes.FakeMovimientoDao
 import com.movix.app.model.Producto
-import com.movix.app.repository.InventarioRepository
+import com.movix.app.fakes.inventarioParaPruebas
 import com.movix.app.viewmodel.DetalleProductoViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -34,7 +35,7 @@ class DetalleProductoViewModelTest {
             stockMinimo = 5
         )
 
-        val repository = InventarioRepository(
+        val repository = inventarioParaPruebas(
             FakeProductoDao(listOf(producto)),
             FakeMovimientoDao()
         )
@@ -53,19 +54,20 @@ class DetalleProductoViewModelTest {
             backgroundScope.launch(
                 UnconfinedTestDispatcher(testScheduler)
             ) {
-                vm.producto.collect()
+                vm.estado.collect()
             }
 
             backgroundScope.launch(
                 UnconfinedTestDispatcher(testScheduler)
             ) {
-                vmInexistente.producto.collect()
+                vmInexistente.estado.collect()
             }
 
             runCurrent()
 
-            assertEquals(producto, vm.producto.value)
-            assertNull(vmInexistente.producto.value)
+            assertEquals(producto, vm.estado.value.producto)
+            assertFalse(vmInexistente.estado.value.cargando)
+            assertNull(vmInexistente.estado.value.producto)
 
         } finally {
             vm.viewModelScope.cancel()

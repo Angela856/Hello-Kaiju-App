@@ -5,7 +5,7 @@ import com.movix.app.fakes.FakeProductoDao
 import com.movix.app.fakes.FakeMovimientoDao
 import com.movix.app.model.Producto
 import com.movix.app.model.Movimiento
-import com.movix.app.repository.InventarioRepository
+import com.movix.app.fakes.inventarioParaPruebas
 import com.movix.app.viewmodel.MovimientoViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -33,12 +33,12 @@ class MovimientoViewModelTest {
             stockMinimo = 5
         )
 
-        val repository = InventarioRepository(
+        val repository = inventarioParaPruebas(
             FakeProductoDao(listOf(producto)),
             FakeMovimientoDao()
         )
 
-        val vm = MovimientoViewModel(repository)
+        val vm = MovimientoViewModel(repository) { Movimiento.TipoMovimiento.entries.toSet() }
 
         suspend fun registrar(
             tipo: Movimiento.TipoMovimiento,

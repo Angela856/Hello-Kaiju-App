@@ -1,5 +1,8 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.net.URI
+import org.gradle.testing.jacoco.tasks.JacocoReport
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 val keystoreProps = Properties()
 val keystoreFile = project.file("keystore.properties")
@@ -11,6 +14,27 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("org.jetbrains.kotlin.kapt")
+    jacoco
+}
+
+fun urlBackend(debug: Boolean): String {
+    val propiedad = if (debug) "kaijuDebugBaseUrl" else "kaijuReleaseBaseUrl"
+    val entorno = if (debug) "KAIJU_DEBUG_BASE_URL" else "KAIJU_RELEASE_BASE_URL"
+    val valor = providers.gradleProperty(propiedad)
+        .orElse(providers.environmentVariable(entorno))
+        .orElse(if (debug) "http://10.0.2.2:8080/" else "")
+        .get().trim()
+
+    if (valor.isEmpty() && !debug) return valor
+
+    val uri = URI(valor)
+    val tunelDebug = debug && uri.scheme == "http" && uri.host in setOf("127.0.0.1", "10.0.2.2")
+    require((uri.scheme == "https" || tunelDebug) && uri.host != null &&
+        uri.userInfo == null && uri.query == null && uri.fragment == null &&
+        (uri.rawPath.isEmpty() || uri.rawPath == "/")) {
+        "$propiedad debe ser una URL de origen HTTPS o, en debug, la URL HTTP de 127.0.0.1 o 10.0.2.2."
+    }
+    return valor.trimEnd('/') + "/"
 }
 
 android {
@@ -39,13 +63,23 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "KAIJU_BASE_URL", "\"${urlBackend(true)}\"")
+        }
         release {
+            buildConfigField("String", "KAIJU_BASE_URL", "\"${urlBackend(false)}\"")
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        create("academic") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            applicationIdSuffix = ".academic"
+            buildConfigField("String", "KAIJU_BASE_URL", "\"http://127.0.0.1:8080/\"")
         }
     }
     compileOptions {
@@ -61,6 +95,13 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+}
+
+kapt {
+    arguments {
+        arg("room.schemaLocation", layout.projectDirectory.dir("schemas").asFile.absolutePath)
     }
 }
 
@@ -109,4 +150,39 @@ dependencies {
 
     // Coil para imágenes
     implementation("io.coil-kt:coil-compose:2.6.0")
+}
+
+jacoco {
+    toolVersion = "0.8.13"
+}
+
+tasks.register<JacocoReport>("jacocoDebugUnitTestReport") {
+    group = "verification"
+    description = "Generates HTML and XML coverage reports for debug unit tests."
+
+    val unitTests = tasks.named<Test>("testDebugUnitTest")
+    dependsOn(unitTests)
+    executionData(unitTests.get())
+
+    val kotlinClasses = tasks.named<KotlinCompile>("compileDebugKotlin").flatMap { it.destinationDirectory }
+    val javaClasses = tasks.named<JavaCompile>("compileDebugJavaWithJavac").flatMap { it.destinationDirectory }
+
+    classDirectories.from(files(kotlinClasses, javaClasses).asFileTree.matching {
+        // Generated Android resource/build classes and Room implementations.
+        exclude("**/R.class", "**/R${'$'}*.class", "**/BuildConfig.class")
+        exclude("**/database/MovixDatabase_Impl*.class", "**/database/*Dao_Impl*.class")
+
+        // Styling, branding and read-only rendering. Keep screens and components with behavior.
+        exclude("**/ui/theme/**", "**/ui/components/LogoKaijuKt*.class", "**/ui/components/TarjetaProductoKt*.class")
+        exclude("**/ui/screen/PantallaDetalleProductoKt*.class")
+        exclude("**/ComposableSingletons${'$'}PantallaDetalleProductoKt*.class")
+    })
+    sourceDirectories.from(android.sourceSets.getByName("main").java.srcDirs)
+
+    reports {
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/debugUnitTest/html"))
+        xml.required.set(true)
+        xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/debugUnitTest/coverage.xml"))
+    }
 }

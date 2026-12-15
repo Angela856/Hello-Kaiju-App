@@ -8,9 +8,13 @@ import com.movix.app.model.MovimientoEntity
 
 @Dao
 interface MovimientoDao {
-    @Query("SELECT * FROM movimientos ORDER BY fecha DESC")
+    // La inserción más reciente desempata fechas con la misma precisión.
+    @Query("SELECT * FROM movimientos ORDER BY rowid DESC")
     fun obtenerMovimientos(): kotlinx.coroutines.flow.Flow<List<MovimientoEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Query("SELECT EXISTS(SELECT 1 FROM movimientos WHERE codigoProducto = :codigo)")
+    suspend fun tieneHistorial(codigo: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertarMovimiento(movimiento: MovimientoEntity)
 }

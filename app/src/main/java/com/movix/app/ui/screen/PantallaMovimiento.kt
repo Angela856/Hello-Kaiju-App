@@ -27,6 +27,7 @@ fun PantallaMovimiento(
     val productos by viewModel.productos.collectAsState()
     val estadoForm by viewModel.estadoFormularioMovimiento.collectAsState()
     val movimientos by viewModel.movimientos.collectAsState()
+    val tiposDisponibles = viewModel.tiposDisponibles
     var dropdownProductosExpandido by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -45,13 +46,14 @@ fun PantallaMovimiento(
 
             ExposedDropdownMenuBox(
                 expanded = dropdownProductosExpandido,
-                onExpandedChange = { dropdownProductosExpandido = !dropdownProductosExpandido }
+                onExpandedChange = { if (!estadoForm.guardando) dropdownProductosExpandido = !dropdownProductosExpandido }
             ) {
                 val productoSeleccionado = productos.find { it.codigo == estadoForm.productoCodigo }
 
                 OutlinedTextField(
                     value = productoSeleccionado?.let { "${it.nombre} (${it.codigo})" } ?: "",
                     onValueChange = {},
+                    enabled = !estadoForm.guardando,
                     readOnly = true,
                     label = { Text("Producto*") },
                     placeholder = { Text("Seleccionar un producto") },
@@ -92,13 +94,14 @@ fun PantallaMovimiento(
             Text("Tipo de Movimiento", style = MaterialTheme.typography.titleMedium)
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Movimiento.TipoMovimiento.entries.forEach { tipoOp ->
+                tiposDisponibles.forEach { tipoOp ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         RadioButton(
                             selected = (estadoForm.tipo == tipoOp),
+                            enabled = !estadoForm.guardando,
                             onClick = { viewModel.onTipoMovimientoChanged(tipoOp) }
                         )
                         Text(
@@ -117,7 +120,10 @@ fun PantallaMovimiento(
             OutlinedTextField(
                 value = estadoForm.cantidadText,
                 onValueChange = { viewModel.onCantidadMovimientoChanged(it) },
-                label = { Text("Cantidad*") },
+                enabled = !estadoForm.guardando,
+                label = {
+                    Text(if (estadoForm.tipo == Movimiento.TipoMovimiento.AJUSTE) "Nuevo saldo*" else "Cantidad*")
+                },
                 leadingIcon = { Icon(Icons.Default.ShoppingCart, contentDescription = "Cantidad") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = estadoForm.errores.cantidadError != null,
@@ -131,6 +137,7 @@ fun PantallaMovimiento(
             OutlinedTextField(
                 value = estadoForm.motivo,
                 onValueChange = { viewModel.onMotivoMovimientoChanged(it) },
+                enabled = !estadoForm.guardando,
                 label = {
                     Text(
                         if (estadoForm.tipo == Movimiento.TipoMovimiento.AJUSTE)
@@ -154,9 +161,10 @@ fun PantallaMovimiento(
                     viewModel.procesarFormularioMovimiento(usuarioActivoNombre) {
                     }
                 },
+                enabled = !estadoForm.guardando && estadoForm.tipo in tiposDisponibles,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Registrar Movimiento")
+                Text(if (estadoForm.guardando) "Registrando…" else "Registrar Movimiento")
             }
             Text("Historial de Movimientos", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
 

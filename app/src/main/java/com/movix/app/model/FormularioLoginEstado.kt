@@ -6,7 +6,7 @@ data class FormularioLoginEstado(
     val errorCorreo: String? = null,
     val errorContrasenia: String? = null,
     val errorCredenciales: String? = null,
-    val usuarioSeleccionado: Usuario? = null
+    val autenticando: Boolean = false
 )
 
 

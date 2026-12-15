@@ -18,4 +18,4 @@ local.properties
 *.keystore
 
 keystore.properties
-!llaves/practica-curso.jks
+/app/release/app-release.apk

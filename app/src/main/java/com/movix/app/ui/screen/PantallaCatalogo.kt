@@ -24,7 +24,7 @@ import com.movix.app.viewmodel.CatalogoViewModel
 fun PantallaCatalogo(
     viewModel: CatalogoViewModel,
     onProductoClick: (Producto) -> Unit,
-    onAgregarProductoClick: () -> Unit
+    onAgregarProductoClick: (() -> Unit)?
 ) {
     val productos by viewModel.productosFiltrados.collectAsState()
     val filtroBusqueda by viewModel.filtroBusqueda.collectAsState()
@@ -35,13 +35,10 @@ fun PantallaCatalogo(
     Scaffold(
         topBar = { TopAppBar(title = { Text("Catálogo de Productos") }) },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAgregarProductoClick
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Agregar Producto"
-                )
+            if (onAgregarProductoClick != null) {
+                FloatingActionButton(onClick = onAgregarProductoClick) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "Agregar Producto")
+                }
             }
         }
     ) { innerPadding ->

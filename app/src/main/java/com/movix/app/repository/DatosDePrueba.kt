@@ -12,21 +12,21 @@ object DatosDePrueba {
             id = "U01",
             nombre = "Angela Anhuaman (Admin)",
             correo = "admin@kaiju.com",
-            contrasenia = "admin123",
+            contrasenia = "",
             rol = Rol.ADMINISTRADOR
         ),
         Usuario(
             id = "U02",
             nombre = "Charlie Gonzalez (Ventas)",
             correo = "ventas@kaiju.com",
-            contrasenia = "ventas123",
+            contrasenia = "",
             rol = Rol.VENDEDOR
         ),
         Usuario(
             id = "U03",
             nombre = "Marta Torres (Bodega)",
             correo = "bodega@kaiju.com",
-            contrasenia = "bodega123",
+            contrasenia = "",
             rol = Rol.ENCARGADO_INVENTARIO
         )
     )

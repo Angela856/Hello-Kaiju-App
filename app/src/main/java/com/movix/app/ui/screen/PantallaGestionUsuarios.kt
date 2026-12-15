@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.movix.app.model.Usuario
+import com.movix.app.viewmodel.AccionCuenta
+import com.movix.app.viewmodel.ConfirmacionCuenta
 import com.movix.app.viewmodel.GestionUsuariosViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -382,9 +384,10 @@ fun PantallaGestionUsuarios(
                     onEditar = {
                         viewModel.abrirDialogoEditar(usuario)
                     },
-                    onDesactivar = {
-                        viewModel.solicitarDesactivacion(usuario)
-                    }
+                    onDesactivar = { viewModel.solicitarDesactivacion(usuario) },
+                    onEliminar = if (viewModel.puedeEliminar(usuario)) {
+                        { viewModel.solicitarEliminacion(usuario) }
+                    } else null
                 )
             }
         }
@@ -399,7 +402,6 @@ fun PantallaGestionUsuarios(
             contrasenia = estado.contraseniaInput,
             rolSeleccionado = estado.rolInput,
             perfilesDisponibles = estado.perfilesDisponibles,
-            perfilesCreables = estado.perfilesCreables,
             cargando = estado.cargando,
             error = estado.error,
             onNombreChange = viewModel::onNombreChange,
@@ -411,13 +413,12 @@ fun PantallaGestionUsuarios(
         )
     }
 
-    estado.usuarioAEliminar?.let { usuario ->
-
-        DialogoDesactivarUsuario(
-            nombreUsuario = usuario.nombre,
+    estado.confirmacionCuenta?.let { confirmacion ->
+        DialogoAccionCuenta(
+            confirmacion = confirmacion,
             cargando = estado.cargando,
-            onConfirmar = viewModel::confirmarDesactivacion,
-            onCancelar = viewModel::cancelarDesactivacion
+            onConfirmar = viewModel::confirmarAccionCuenta,
+            onCancelar = viewModel::cancelarAccionCuenta
         )
     }
 }
@@ -428,9 +429,8 @@ private fun DialogoGestionUsuario(
     nombre: String,
     correo: String,
     contrasenia: String,
-    rolSeleccionado: Usuario.Rol,
+    rolSeleccionado: Usuario.Rol?,
     perfilesDisponibles: List<Usuario.Rol>,
-    perfilesCreables: List<Usuario.Rol>,
     cargando: Boolean,
     error: String?,
     onNombreChange: (String) -> Unit,
@@ -495,58 +495,21 @@ private fun DialogoGestionUsuario(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        text = "Perfil:",
-                        fontWeight = FontWeight.SemiBold
-                    )
+                }
 
-                    perfilesDisponibles.forEach { rol ->
-
-                        val habilitado = rol in perfilesCreables
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            RadioButton(
-                                selected = rolSeleccionado == rol,
-                                onClick = {
-                                    onRolChange(rol)
-                                },
-                                enabled = !cargando && habilitado
-                            )
-
-                            Column {
-                                Text(
-                                    text = nombrePerfilUsuario(rol),
-                                    color = if (habilitado) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                            .copy(alpha = 0.38f)
-                                    }
-                                )
-
-                                if (!habilitado) {
-                                    Text(
-                                        text = "Registro no disponible",
-                                        style =
-                                            MaterialTheme.typography.labelSmall,
-                                        color =
-                                            MaterialTheme.colorScheme
-                                                .onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
+                Text("Perfil", fontWeight = FontWeight.SemiBold)
+                perfilesDisponibles.forEach { rol ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        RadioButton(
+                            selected = rolSeleccionado == rol,
+                            onClick = { onRolChange(rol) },
+                            enabled = !cargando
+                        )
+                        Text(nombrePerfilUsuario(rol))
                     }
-                } else {
-
-                    Text(
-                        text = "Perfil: " +
-                                nombrePerfilUsuario(rolSeleccionado),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
                 }
 
                 error?.let {
@@ -588,36 +551,30 @@ private fun DialogoGestionUsuario(
 }
 
 @Composable
-private fun DialogoDesactivarUsuario(
-    nombreUsuario: String,
+private fun DialogoAccionCuenta(
+    confirmacion: ConfirmacionCuenta,
     cargando: Boolean,
     onConfirmar: () -> Unit,
     onCancelar: () -> Unit
 ) {
+    val eliminacion = confirmacion.accion == AccionCuenta.ELIMINAR
+    val usuario = confirmacion.usuario
+    val accion = if (eliminacion) "Eliminar" else "Desactivar"
+
     AlertDialog(
         onDismissRequest = onCancelar,
-        icon = {
-            Icon(
-                Icons.Default.Delete,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
-            )
-        },
-        title = {
-            Text("Desactivar usuario")
-        },
+        title = { Text("$accion usuario") },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("${usuario.nombre} (${usuario.correo})")
                 Text(
-                    "¿Deseas desactivar la cuenta de $nombreUsuario?"
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Su cuenta quedará inactiva, " +
-                            "pero su registro se conservará.",
-                    style = MaterialTheme.typography.bodySmall
+                    text = if (eliminacion) {
+                        "La cuenta perderá el acceso. El servidor archivará sus datos y anonimizará el registro. " +
+                            "El historial asociado se conservará."
+                    } else {
+                        "La cuenta quedará inactiva y su ficha seguirá disponible en el listado."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
                 )
             }
         },
@@ -629,7 +586,7 @@ private fun DialogoDesactivarUsuario(
                     containerColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("Desactivar")
+                Text(accion)
             }
         },
         dismissButton = {
@@ -681,12 +638,14 @@ private fun TarjetaContadorUsuario(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TarjetaGestionUsuario(
     usuario: Usuario,
     cargando: Boolean,
     onEditar: () -> Unit,
-    onDesactivar: () -> Unit
+    onDesactivar: () -> Unit,
+    onEliminar: (() -> Unit)?
 ) {
     val colorEstado = if (usuario.activo) {
         Color(0xFF2E7D32)
@@ -808,10 +767,9 @@ private fun TarjetaGestionUsuario(
 
             HorizontalDivider()
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.End
             ) {
                 TextButton(
                     onClick = onEditar,
@@ -830,26 +788,21 @@ private fun TarjetaGestionUsuario(
 
                 TextButton(
                     onClick = onDesactivar,
-                    enabled = !cargando && usuario.activo,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+                    enabled = !cargando && usuario.activo
                 ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Text(if (usuario.activo) "Desactivar" else "Desactivado")
+                }
 
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    Text(
-                        if (usuario.activo) {
-                            "Desactivar"
-                        } else {
-                            "Desactivado"
-                        }
-                    )
+                if (onEliminar != null) {
+                    TextButton(
+                        onClick = onEliminar,
+                        enabled = !cargando,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Eliminar")
+                    }
                 }
             }
         }

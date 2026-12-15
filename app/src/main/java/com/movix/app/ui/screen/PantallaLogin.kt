@@ -26,24 +26,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movix.app.R
+import com.movix.app.remote.EstadoSesion
 import com.movix.app.viewmodel.LoginViewModel
 
 @Composable
 fun PantallaLogin(
-    viewModel: LoginViewModel,
-    onLoginExitoso: () -> Unit
+    viewModel: LoginViewModel
 ) {
     val estado by viewModel.estadoFormulario.collectAsStateWithLifecycle()
+    val sesion by viewModel.sesion.collectAsStateWithLifecycle()
 
     // Controlar la visibilidad de la contraseña
     var mostrarContrasenia by remember {
         mutableStateOf(false)
-    }
-
-    LaunchedEffect(estado.usuarioSeleccionado) {
-        if (estado.usuarioSeleccionado != null) {
-            onLoginExitoso()
-        }
     }
 
     Column(
@@ -84,10 +79,21 @@ fun PantallaLogin(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        val avisoSesion = when (sesion) {
+            EstadoSesion.Vencida -> "Tu sesión ya no está disponible. Vuelve a iniciar sesión."
+            EstadoSesion.SinPermisos -> "Los permisos de tu cuenta cambiaron o fueron denegados. Vuelve a iniciar sesión."
+            else -> null
+        }
+        if (avisoSesion != null) {
+            Text(avisoSesion, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         // --- CAMPO CORREO ELECTRÓNICO ---
         OutlinedTextField(
             value = estado.correo,
             onValueChange = viewModel::onCorreoChanged,
+            enabled = !estado.autenticando,
             label = {
                 Text("Correo electrónico")
             },
@@ -122,6 +128,7 @@ fun PantallaLogin(
         OutlinedTextField(
             value = estado.contrasenia,
             onValueChange = viewModel::onContraseniaChanged,
+            enabled = !estado.autenticando,
             label = {
                 Text("Contraseña")
             },
@@ -135,6 +142,7 @@ fun PantallaLogin(
             // Mostrar u ocultar contraseña
             trailingIcon = {
                 TextButton(
+                    enabled = !estado.autenticando,
                     onClick = {
                         mostrarContrasenia = !mostrarContrasenia
                     }
@@ -193,6 +201,7 @@ fun PantallaLogin(
         // --- BOTÓN INGRESAR ---
         Button(
             onClick = viewModel::validarEIniciarSesion,
+            enabled = !estado.autenticando,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color.Black
             ),
@@ -202,7 +211,7 @@ fun PantallaLogin(
                 .height(52.dp)
         ) {
             Text(
-                text = "Ingresar",
+                text = if (estado.autenticando) "Ingresando…" else "Ingresar",
                 color = Color.White,
                 fontWeight = FontWeight.Bold
             )

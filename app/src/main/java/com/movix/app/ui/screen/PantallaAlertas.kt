@@ -1,8 +1,6 @@
 package com.movix.app.ui.screen
 
 import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -36,7 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.movix.app.model.Producto
 import com.movix.app.ui.utils.NotificacionHelper
 
@@ -48,29 +47,24 @@ fun PantallaAlertas(
 
     val context = LocalContext.current
     var permisoNotificacionConcedido by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        )
+        mutableStateOf(NotificacionHelper.tienePermiso(context))
+    }
+    var avisoNotificacion by remember { mutableStateOf<String?>(null) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        permisoNotificacionConcedido = NotificacionHelper.tienePermiso(context)
     }
 
     val launcherNotificacion = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { concedido ->
         permisoNotificacionConcedido = concedido
-        if (concedido) {
-            NotificacionHelper.mostrarNotificacion(
-                context,
-                "¡Notificaciones activadas!",
-                "Ahora recibirás alertas de stock bajo."
-            )
-        }
+        val enviada = concedido && NotificacionHelper.mostrarNotificacion(
+            context,
+            "¡Notificaciones activadas!",
+            "Ahora recibirás alertas de stock bajo."
+        )
+        avisoNotificacion = if (enviada) null else "Las notificaciones están desactivadas. Puedes habilitarlas en Ajustes."
     }
 
     Column(
@@ -126,14 +120,16 @@ fun PantallaAlertas(
 
         Button(
             onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permisoNotificacionConcedido) {
+                permisoNotificacionConcedido = NotificacionHelper.tienePermiso(context)
+                if (!permisoNotificacionConcedido) {
                     launcherNotificacion.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
-                    NotificacionHelper.mostrarNotificacion(
+                    val enviada = NotificacionHelper.mostrarNotificacion(
                         context,
                         "Alerta de Stock Crítico",
-                        "Hay ${productosEnAlerta.size} productos por debajo del mínimo permitido."
+                        "Hay ${productosEnAlerta.size} productos en el mínimo o por debajo."
                     )
+                    avisoNotificacion = if (enviada) null else "Las notificaciones están desactivadas. Puedes habilitarlas en Ajustes."
                 }
             },
             modifier = Modifier
@@ -141,6 +137,10 @@ fun PantallaAlertas(
                 .padding(bottom = 12.dp)
         ) {
             Text(if (permisoNotificacionConcedido) "Probar Notificación de Stock" else "Activar Notificaciones")
+        }
+
+        avisoNotificacion?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
 
         Text(

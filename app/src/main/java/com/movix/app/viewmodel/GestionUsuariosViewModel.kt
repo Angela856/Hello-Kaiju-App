@@ -2,7 +2,13 @@ package com.movix.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.movix.app.model.AccesoKaiju
+import com.movix.app.model.PermisosKaiju
 import com.movix.app.model.Usuario
+import com.movix.app.model.correoUsuarioValido
+import com.movix.app.remote.EstadoSesion
+import com.movix.app.remote.TokenManager
+import com.movix.app.repository.ERROR_AUTOELIMINACION
 import com.movix.app.repository.UsuarioRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,7 +17,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import retrofit2.HttpException
+
+enum class AccionCuenta { DESACTIVAR, ELIMINAR }
+
+data class ConfirmacionCuenta(val usuario: Usuario, val accion: AccionCuenta)
 
 data class GestionUsuariosEstado(
     val usuarios: List<Usuario> = emptyList(),
@@ -23,20 +32,15 @@ data class GestionUsuariosEstado(
     val nombreInput: String = "",
     val correoInput: String = "",
     val contraseniaInput: String = "",
-    val rolInput: Usuario.Rol = Usuario.Rol.ADMINISTRADOR,
+    val rolInput: Usuario.Rol? = null,
     val busqueda: String = "",
     val filtroRol: Usuario.Rol? = null,
     val filtroActivo: Boolean? = null,
-    val usuarioAEliminar: Usuario? = null
+    val confirmacionCuenta: ConfirmacionCuenta? = null
 ) {
 
     val perfilesDisponibles: List<Usuario.Rol>
         get() = Usuario.Rol.values().toList()
-
-    val perfilesCreables: List<Usuario.Rol>
-        get() = listOf(
-            Usuario.Rol.ADMINISTRADOR
-        )
 
     val totalUsuarios: Int
         get() = usuarios.size
@@ -95,7 +99,8 @@ data class GestionUsuariosEstado(
 }
 
 class GestionUsuariosViewModel(
-    private val repository: UsuarioRepository = UsuarioRepository()
+    private val repository: UsuarioRepository = UsuarioRepository(),
+    private val sesiones: TokenManager = TokenManager.compartido
 ) : ViewModel() {
 
     private val _estado =
@@ -104,16 +109,19 @@ class GestionUsuariosViewModel(
     val estado: StateFlow<GestionUsuariosEstado> =
         _estado.asStateFlow()
 
-    private val emailRegex =
-        Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+    private val sesionGestion = sesiones.estado.value as? EstadoSesion.Autenticada
 
     init {
+        viewModelScope.launch {
+            sesiones.estado.collect { autorizarGestion() }
+        }
         cargarUsuarios()
     }
 
     fun cargarUsuarios() {
 
-        if (_estado.value.mostrarDialogo) return
+        val actual = _estado.value
+        if (actual.mostrarDialogo || actual.confirmacionCuenta != null) return
 
         ejecutarOperacion {
 
@@ -172,18 +180,18 @@ class GestionUsuariosViewModel(
     }
 
     fun abrirDialogoCrear() {
-
+        if (!autorizarGestion()) return
         if (_estado.value.cargando) return
 
         _estado.update {
             it.copy(
                 mostrarDialogo = true,
                 usuarioEditando = null,
-                usuarioAEliminar = null,
+                confirmacionCuenta = null,
                 nombreInput = "",
                 correoInput = "",
                 contraseniaInput = "",
-                rolInput = Usuario.Rol.ADMINISTRADOR,
+                rolInput = null,
                 error = null,
                 mensaje = null
             )
@@ -191,14 +199,14 @@ class GestionUsuariosViewModel(
     }
 
     fun abrirDialogoEditar(usuario: Usuario) {
-
+        if (!autorizarGestion()) return
         if (_estado.value.cargando) return
 
         _estado.update {
             it.copy(
                 mostrarDialogo = true,
                 usuarioEditando = usuario,
-                usuarioAEliminar = null,
+                confirmacionCuenta = null,
                 nombreInput = usuario.nombre,
                 correoInput = usuario.correo,
                 contraseniaInput = "",
@@ -220,7 +228,7 @@ class GestionUsuariosViewModel(
                 nombreInput = "",
                 correoInput = "",
                 contraseniaInput = "",
-                rolInput = Usuario.Rol.ADMINISTRADOR,
+                rolInput = null,
                 error = null
             )
         }
@@ -254,36 +262,14 @@ class GestionUsuariosViewModel(
     }
 
     fun onRolChange(rol: Usuario.Rol) {
-
-        val actual = _estado.value
-
-        if (
-            actual.cargando ||
-            actual.esEdicion ||
-            !actual.mostrarDialogo
-        ) return
-
-        if (rol !in actual.perfilesCreables) {
-
-            _estado.update {
-                it.copy(
-                    error = "Este perfil aún no se puede registrar mediante la API."
-                )
-            }
-
-            return
-        }
-
+        if (!autorizarGestion()) return
         _estado.update {
-            it.copy(
-                rolInput = rol,
-                error = null
-            )
+            if (it.cargando || !it.mostrarDialogo) it else it.copy(rolInput = rol, error = null)
         }
     }
 
     fun guardarUsuario() {
-
+        if (!autorizarGestion()) return
         val actual = _estado.value
 
         if (
@@ -306,11 +292,11 @@ class GestionUsuariosViewModel(
             return
         }
 
-        if (!emailRegex.matches(correo)) {
+        if (!correoUsuarioValido(correo)) {
 
             _estado.update {
                 it.copy(
-                    error = "Ingresa un correo electrónico válido."
+                    error = "Ingresa un correo electrónico válido (máx. 254 caracteres)."
                 )
             }
 
@@ -331,17 +317,14 @@ class GestionUsuariosViewModel(
             return
         }
 
-        if (
-            !actual.esEdicion &&
-            actual.rolInput !in actual.perfilesCreables
-        ) {
+        if (!actual.esEdicion && pass.toByteArray(Charsets.UTF_8).size > 72) {
+            _estado.update { it.copy(error = "La contraseña admite hasta 72 bytes en UTF-8.") }
+            return
+        }
 
-            _estado.update {
-                it.copy(
-                    error = "El perfil seleccionado no está disponible para registro."
-                )
-            }
-
+        val rol = actual.rolInput
+        if (rol == null) {
+            _estado.update { it.copy(error = "Selecciona un perfil.") }
             return
         }
 
@@ -355,7 +338,7 @@ class GestionUsuariosViewModel(
                     nombre,
                     correo,
                     pass,
-                    actual.rolInput
+                    rol
                 )
 
             } else {
@@ -363,9 +346,18 @@ class GestionUsuariosViewModel(
                 repository.actualizar(
                     editando.id,
                     nombre,
-                    correo
+                    correo,
+                    rol.takeUnless { it == editando.rol },
+                    ::exigirPermiso
                 )
             }
+
+            if (sesionGestion != null && usuarioGuardado.id == sesionGestion.usuario.id &&
+                (!usuarioGuardado.activo || usuarioGuardado.rol != sesionGestion.usuario.rol)
+            ) {
+                sesiones.invalidar(sesionGestion, sinPermisos = true)
+            }
+            if (!autorizarGestion()) return@cambiarUsuarios
 
             val mensaje = if (editando == null) {
                 "Usuario '$nombre' creado correctamente."
@@ -390,7 +382,7 @@ class GestionUsuariosViewModel(
                     nombreInput = "",
                     correoInput = "",
                     contraseniaInput = "",
-                    rolInput = Usuario.Rol.ADMINISTRADOR,
+                    rolInput = null,
                     mensaje = mensaje,
                     error = null
                 )
@@ -398,54 +390,52 @@ class GestionUsuariosViewModel(
         }
     }
 
-    fun solicitarDesactivacion(usuario: Usuario) {
+    fun puedeEliminar(usuario: Usuario): Boolean =
+        tienePermisoGestion() && usuario.id != sesionGestion?.usuario?.id
 
+    fun solicitarDesactivacion(usuario: Usuario) = solicitarAccion(usuario, AccionCuenta.DESACTIVAR)
+
+    fun solicitarEliminacion(usuario: Usuario) = solicitarAccion(usuario, AccionCuenta.ELIMINAR)
+
+    private fun solicitarAccion(usuario: Usuario, accion: AccionCuenta) {
+        if (!autorizarGestion()) return
         val actual = _estado.value
+        if (actual.cargando || actual.mostrarDialogo || actual.confirmacionCuenta != null) return
 
-        if (
-            actual.cargando ||
-            actual.mostrarDialogo ||
-            !usuario.activo
-        ) return
-
-        _estado.update {
-            it.copy(
-                usuarioAEliminar = usuario,
-                mensaje = null,
-                error = null
-            )
+        when (accion) {
+            AccionCuenta.DESACTIVAR -> if (!usuario.activo) return
+            AccionCuenta.ELIMINAR -> if (!puedeEliminar(usuario)) {
+                _estado.update { it.copy(mensaje = null, error = ERROR_AUTOELIMINACION) }
+                return
+            }
         }
+
+        _estado.compareAndSet(actual, actual.copy(
+            confirmacionCuenta = ConfirmacionCuenta(usuario, accion),
+            mensaje = null,
+            error = null
+        ))
     }
 
-    fun cancelarDesactivacion() {
-
-        if (_estado.value.cargando) return
-
-        _estado.update {
-            it.copy(usuarioAEliminar = null)
-        }
+    fun cancelarAccionCuenta() {
+        _estado.update { if (it.cargando) it else it.copy(confirmacionCuenta = null) }
     }
 
-    fun confirmarDesactivacion() {
-
+    fun confirmarAccionCuenta() {
+        if (!autorizarGestion()) return
         val actual = _estado.value
+        val confirmacion = actual.confirmacionCuenta ?: return
+        if (actual.cargando || actual.mostrarDialogo) return
+        if (!_estado.compareAndSet(actual, actual.copy(confirmacionCuenta = null))) return
 
-        val usuario = actual.usuarioAEliminar ?: return
-
-        if (
-            actual.cargando ||
-            actual.mostrarDialogo
-        ) return
-
-        _estado.update {
-            it.copy(usuarioAEliminar = null)
+        when (confirmacion.accion) {
+            AccionCuenta.DESACTIVAR -> desactivarUsuario(confirmacion.usuario)
+            AccionCuenta.ELIMINAR -> eliminarUsuario(confirmacion.usuario)
         }
-
-        eliminarUsuario(usuario)
     }
 
-    fun eliminarUsuario(usuario: Usuario) {
-
+    fun desactivarUsuario(usuario: Usuario) {
+        if (!autorizarGestion()) return
         if (
             _estado.value.mostrarDialogo ||
             _estado.value.cargando
@@ -468,7 +458,11 @@ class GestionUsuariosViewModel(
 
         cambiarUsuarios("Error al desactivar el usuario.") {
 
-            repository.eliminar(usuario.id)
+            repository.desactivar(usuario.id, ::exigirPermiso)
+            if (sesionGestion != null && usuario.id == sesionGestion.usuario.id) {
+                sesiones.invalidar(sesionGestion, sinPermisos = true)
+            }
+            if (!autorizarGestion()) return@cambiarUsuarios
 
             _estado.update { estadoActual ->
 
@@ -481,8 +475,29 @@ class GestionUsuariosViewModel(
                             it
                         }
                     },
-                    usuarioAEliminar = null,
+                    confirmacionCuenta = null,
                     mensaje = "Usuario '${usuario.nombre}' desactivado.",
+                    error = null
+                )
+            }
+        }
+    }
+
+    private fun eliminarUsuario(usuario: Usuario) {
+        val administrador = sesionGestion?.usuario ?: return
+        if (!puedeEliminar(usuario)) {
+            _estado.update { it.copy(mensaje = null, error = ERROR_AUTOELIMINACION) }
+            return
+        }
+
+        cambiarUsuarios("Error al eliminar la cuenta.") {
+            repository.eliminar(usuario.id, administrador.id, ::exigirPermiso)
+            if (!autorizarGestion()) return@cambiarUsuarios
+
+            _estado.update { actual ->
+                actual.copy(
+                    usuarios = actual.usuarios.filterNot { it.id == usuario.id },
+                    mensaje = "Cuenta de '${usuario.nombre}' eliminada.",
                     error = null
                 )
             }
@@ -520,6 +535,7 @@ class GestionUsuariosViewModel(
 
             } catch (e: Exception) {
 
+                if (!autorizarGestion()) return@ejecutarOperacion
                 _estado.update {
                     it.copy(
                         error = obtenerMensajeError(
@@ -537,10 +553,11 @@ class GestionUsuariosViewModel(
     }
 
     private suspend fun actualizarListado() {
-
+        if (!autorizarGestion()) return
         try {
 
             val usuarios = repository.obtenerTodos()
+            if (!autorizarGestion()) return
 
             _estado.update {
                 it.copy(
@@ -557,6 +574,7 @@ class GestionUsuariosViewModel(
 
         } catch (e: Exception) {
 
+            if (!autorizarGestion()) return
             _estado.update {
                 it.copy(
                     error = obtenerMensajeError(
@@ -572,21 +590,25 @@ class GestionUsuariosViewModel(
         operacion: suspend () -> Unit
     ) {
 
-        if (_estado.value.cargando) return
-
-        _estado.update {
-            it.copy(
-                cargando = true,
-                error = null
-            )
-        }
+        if (!autorizarGestion()) return
+        val sesionInicial = sesionGestion ?: return
+        val actual = _estado.value
+        if (actual.cargando || !_estado.compareAndSet(actual, actual.copy(cargando = true, error = null))) return
 
         viewModelScope.launch {
 
             try {
 
-                operacion()
+                if (repository.revalidar(sesiones, sesionInicial) && autorizarGestion()) operacion()
 
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (autorizarGestion()) {
+                    _estado.update {
+                        it.copy(error = obtenerMensajeError(error, "No se pudo verificar tu sesión."))
+                    }
+                }
             } finally {
 
                 _estado.update {
@@ -594,6 +616,20 @@ class GestionUsuariosViewModel(
                 }
             }
         }
+    }
+
+    private fun tienePermisoGestion(): Boolean =
+        sesiones.estado.value === sesionGestion &&
+            PermisosKaiju.permite(sesionGestion?.usuario, AccesoKaiju.GESTION_USUARIOS)
+
+    private fun autorizarGestion(): Boolean {
+        if (tienePermisoGestion()) return true
+        _estado.value = GestionUsuariosEstado(error = "No tienes permisos para gestionar usuarios.")
+        return false
+    }
+
+    private fun exigirPermiso() {
+        check(autorizarGestion()) { "No tienes permisos para gestionar usuarios." }
     }
 
     private fun obtenerMensajeError(
@@ -605,27 +641,6 @@ class GestionUsuariosViewModel(
 
             is IOException ->
                 "No se pudo conectar con el servidor. Intenta más tarde."
-
-            is HttpException -> when (error.code()) {
-
-                401 ->
-                    "Tu sesión no es válida. Vuelve a iniciar sesión."
-
-                403 ->
-                    "No tienes permisos para realizar esta operación."
-
-                404 ->
-                    "No se encontró el recurso solicitado."
-
-                409 ->
-                    "Existe un conflicto con los datos registrados."
-
-                in 500..599 ->
-                    "El servidor presenta problemas. Intenta más tarde."
-
-                else ->
-                    mensajePredeterminado
-            }
 
             is IllegalStateException,
             is IllegalArgumentException ->

@@ -1,21 +1,21 @@
 package com.movix.app.database
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.movix.app.model.MovimientoEntity
 import com.movix.app.model.Producto
 import com.movix.app.repository.DatosDePrueba
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 @Database(
     entities = [Producto::class, MovimientoEntity::class],
-    version = 2,
-    exportSchema = false
+    version = 3,
+    exportSchema = true
 )
 abstract class MovixDatabase : RoomDatabase() {
 
@@ -28,45 +28,50 @@ abstract class MovixDatabase : RoomDatabase() {
 
         fun obtenerBaseDatos(context: Context): MovixDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instancia = Room.databaseBuilder(
-                    context.applicationContext,
-                    MovixDatabase::class.java,
-                    "movix_database"
-                )
-                    .fallbackToDestructiveMigration()
-                    .addCallback(object : RoomDatabase.Callback() {
-                        override fun onCreate(db: SupportSQLiteDatabase) {
-                            super.onCreate(db)
-                            CoroutineScope(Dispatchers.IO).launch {
-                                INSTANCE?.let { database ->
-                                    precargarDatos(database.productoDao(), database.movimientoDao())
-                                }
-                            }
-                        }
-                    })
-                    .build()
-
-                INSTANCE = instancia
-                instancia
+                INSTANCE ?: construirBaseDatos(context, "movix_database").also { INSTANCE = it }
             }
         }
 
-        private suspend fun precargarDatos(productoDao: ProductoDao, movimientoDao: MovimientoDao) {
-            DatosDePrueba.productosIniciales.forEach { producto ->
-                productoDao.insertar(producto)
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_movimientos_codigoProducto ON movimientos(codigoProducto)")
             }
+        }
 
-            DatosDePrueba.movimientosIniciales.forEach { movimiento ->
-                val entity = MovimientoEntity(
-                    id = movimiento.id,
-                    codigoProducto = movimiento.codigoProducto,
-                    tipo = movimiento.tipo.name,
-                    cantidad = movimiento.cantidad,
-                    motivo = movimiento.motivo,
-                    fecha = movimiento.fecha,
-                    usuario = movimiento.usuario
-                )
-                movimientoDao.insertarMovimiento(entity)
+        internal fun construirBaseDatos(context: Context, nombre: String): MovixDatabase =
+            Room.databaseBuilder(context.applicationContext, MovixDatabase::class.java, nombre)
+                .addMigrations(MIGRATION_2_3)
+                .addCallback(precargaInicial)
+                .build()
+
+        internal val precargaInicial: RoomDatabase.Callback = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                // SQLite ejecuta la creación dentro de su transacción de apertura.
+                DatosDePrueba.productosIniciales.forEach { producto ->
+                    db.insert("productos", SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
+                        put("codigo", producto.codigo)
+                        put("nombre", producto.nombre)
+                        put("descripcion", producto.descripcion)
+                        put("categoria", producto.categoria)
+                        put("tipo", producto.tipo)
+                        put("precio", producto.precio)
+                        put("stockActual", producto.stockActual)
+                        put("stockMinimo", producto.stockMinimo)
+                        put("detalle", producto.detalle)
+                    })
+                }
+
+                DatosDePrueba.movimientosIniciales.forEach { movimiento ->
+                    db.insert("movimientos", SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
+                        put("id", movimiento.id)
+                        put("codigoProducto", movimiento.codigoProducto)
+                        put("tipo", movimiento.tipo.name)
+                        put("cantidad", movimiento.cantidad)
+                        put("motivo", movimiento.motivo)
+                        put("fecha", movimiento.fecha)
+                        put("usuario", movimiento.usuario)
+                    })
+                }
             }
         }
     }
