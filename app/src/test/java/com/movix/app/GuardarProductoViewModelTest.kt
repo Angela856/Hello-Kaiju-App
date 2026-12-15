@@ -3,7 +3,7 @@ package com.movix.app
 import androidx.lifecycle.viewModelScope
 import com.movix.app.fakes.FakeProductoDao
 import com.movix.app.fakes.FakeMovimientoDao
-import com.movix.app.repository.InventarioRepository
+import com.movix.app.fakes.inventarioParaPruebas
 import com.movix.app.viewmodel.FormularioProductoViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +20,12 @@ class GuardarProductoViewModelTest {
     fun guardaProductoValido() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
 
-        val repository = InventarioRepository(
+        val repository = inventarioParaPruebas(
             FakeProductoDao(),
             FakeMovimientoDao()
         )
 
-        val vm = FormularioProductoViewModel(repository)
+        val vm = FormularioProductoViewModel(repository, puedeCrear = { true })
 
         try {
             vm.onCodigoChanged("PRD-1001")

@@ -6,20 +6,22 @@ data class LoginRequest(
 )
 
 data class LoginResponse(
-    val token: String,
+    val token: String?,
     val tipo: String? = null,
-    val usuario: UsuarioResponseDto
+    val usuario: UsuarioResponseDto?
 )
 
-data class RegistroUsuarioRequest(
+data class UsuarioAltaRequest(
     val nombre: String,
     val correo: String,
-    val password: String
+    val password: String,
+    val rol: String
 )
 
 data class UsuarioUpdateRequest(
     val nombre: String,
-    val correo: String
+    val correo: String,
+    val rol: String? = null
 )
 
 data class UsuarioResponseDto(

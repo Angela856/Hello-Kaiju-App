@@ -12,6 +12,9 @@ data class Movimiento(
         ENTRADA,
         SALIDA_VENTA,
         SALIDA_CONSUMO,
-        AJUSTE
+        AJUSTE;
+
+        fun aceptaCantidad(cantidad: Int): Boolean =
+            if (this == AJUSTE) cantidad >= 0 else cantidad > 0
     }
 }

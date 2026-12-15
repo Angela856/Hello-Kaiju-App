@@ -11,12 +11,11 @@ import com.movix.app.ui.components.LogoAnimadoKaiju
 
 @Composable
 fun PantallaBienvenida(
-    esAdmin: Boolean = false,
     onNavegarACatalogo: () -> Unit,
-    onNavegarAAlertas: () -> Unit,
-    onNavegarAFormulario: () -> Unit,
+    onNavegarAAlertas: (() -> Unit)?,
+    onNavegarAFormulario: (() -> Unit)?,
     onNavegarAEscaner: () -> Unit,
-    onNavegarAGestionUsuarios: () -> Unit = {},
+    onNavegarAGestionUsuarios: (() -> Unit)?,
 ) {
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -70,38 +69,16 @@ fun PantallaBienvenida(
                 Text("Escáner de Código de Barras")
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onNavegarAAlertas,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text("Alertas de Stock Bajo")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onNavegarAFormulario,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                Text("Agregar Nuevo Producto")
-            }
-
-            if (esAdmin) {
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedButton(
-                    onClick = onNavegarAGestionUsuarios,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Text("Gestión de Usuarios")
+            listOf(
+                "Alertas de Stock Bajo" to onNavegarAAlertas,
+                "Agregar Nuevo Producto" to onNavegarAFormulario,
+                "Gestión de Usuarios" to onNavegarAGestionUsuarios
+            ).forEach { (titulo, navegar) ->
+                if (navegar != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = navegar, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        Text(titulo)
+                    }
                 }
             }
         }

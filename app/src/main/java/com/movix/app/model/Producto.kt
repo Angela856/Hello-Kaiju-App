@@ -2,6 +2,10 @@ package com.movix.app.model
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+internal const val ERROR_PRECIO_PRODUCTO = "El precio debe ser un número entero mayor que cero."
+
+internal fun precioProductoValido(precio: Int?): Boolean = precio != null && precio > 0
+
 @Entity(tableName = "productos")
 data class Producto(
     @PrimaryKey

@@ -5,12 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -52,7 +46,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -67,15 +60,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.common.util.concurrent.ListenableFuture
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
 import com.movix.app.model.Producto
+import com.movix.app.ui.components.CamaraPreviewView
 import com.movix.app.viewmodel.EscanerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +70,7 @@ import com.movix.app.viewmodel.EscanerViewModel
 fun PantallaEscaner(
     viewModel: EscanerViewModel,
     onProductoClick: (Producto) -> Unit,
-    onAgregarProductoConCodigo: (String) -> Unit,
+    onAgregarProductoConCodigo: ((String) -> Unit)?,
     onVolver: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -348,11 +335,13 @@ fun PantallaEscaner(
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
 
-                            OutlinedButton(
-                                onClick = { onAgregarProductoConCodigo(codigoEscaneado) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Registrar Producto con este Código")
+                            if (onAgregarProductoConCodigo != null) {
+                                OutlinedButton(
+                                    onClick = { onAgregarProductoConCodigo(codigoEscaneado) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Registrar Producto con este Código")
+                                }
                             }
                         }
                     }
@@ -360,99 +349,4 @@ fun PantallaEscaner(
             }
         }
     }
-}
-
-@OptIn(ExperimentalGetImage::class)
-@Composable
-fun CamaraPreviewView(
-    onCodigoDetectado: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var cameraProviderFuture by remember { mutableStateOf<ListenableFuture<ProcessCameraProvider>?>(null) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                cameraProviderFuture?.get()?.unbindAll()
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
-
-    AndroidView(
-        factory = { ctx ->
-            val previewView = PreviewView(ctx).apply {
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-            }
-
-            val providerFuture = ProcessCameraProvider.getInstance(ctx)
-            cameraProviderFuture = providerFuture
-
-            providerFuture.addListener({
-                try {
-                    val cameraProvider = providerFuture.get()
-
-                    val preview = Preview.Builder().build().also {
-                        it.setSurfaceProvider(previewView.surfaceProvider)
-                    }
-
-                    val options = BarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
-                        .build()
-                    val barcodeScanner = BarcodeScanning.getClient(options)
-
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-
-                    imageAnalysis.setAnalyzer(ContextCompat.getMainExecutor(ctx)) { imageProxy ->
-                        val mediaImage = imageProxy.image
-                        if (mediaImage != null) {
-                            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-                            barcodeScanner.process(image)
-                                .addOnSuccessListener { barcodes ->
-                                    for (barcode in barcodes) {
-                                        val rawValue = barcode.rawValue ?: barcode.displayValue
-                                        if (!rawValue.isNullOrBlank()) {
-                                            onCodigoDetectado(rawValue)
-                                            break
-                                        }
-                                    }
-                                }
-                                .addOnCompleteListener {
-                                    imageProxy.close()
-                                }
-                        } else {
-                            imageProxy.close()
-                        }
-                    }
-
-                    val cameraSelector = if (cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
-                        CameraSelector.DEFAULT_BACK_CAMERA
-                    } else if (cameraProvider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
-                        CameraSelector.DEFAULT_FRONT_CAMERA
-                    } else {
-                        null
-                    }
-
-                    if (cameraSelector != null) {
-                        cameraProvider.unbindAll()
-                        cameraProvider.bindToLifecycle(
-                            lifecycleOwner,
-                            cameraSelector,
-                            preview,
-                            imageAnalysis
-                        )
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }, ContextCompat.getMainExecutor(ctx))
-
-            previewView
-        },
-        modifier = modifier
-    )
 }

@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.JsonParseException
 import com.movix.app.repository.PokemonRepository
+import com.movix.app.repository.RespuestaPokemonVacia
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -17,35 +19,40 @@ class PokedexViewModel(private val repository: PokemonRepository) : ViewModel() 
     val uiState = _uiState.asStateFlow()
 
     fun actualizarConsulta(valor: String) {
-        if (_uiState.value.cargando) return
-        _uiState.update { it.copy(consulta = valor, error = null, pokemon = null) }
+        _uiState.update {
+            if (it.cargando) it else it.copy(consulta = valor, error = null, pokemon = null)
+        }
     }
 
     fun buscar() {
-        if (_uiState.value.cargando) return
-        val consulta = _uiState.value.consulta.trim()
+        val estado = _uiState.value
+        if (estado.cargando) return
+        val consulta = estado.consulta.trim()
         if (consulta.isBlank()) {
-            _uiState.update { it.copy(error = "Escribe un nombre o número.", pokemon = null) }
+            _uiState.compareAndSet(estado, estado.copy(error = "Escribe un nombre o número.", pokemon = null))
             return
         }
-        ejecutarBusqueda(consulta)
+        ejecutarBusqueda(estado, consulta)
     }
 
     // --- EASTER EGG: Triple tap busca automáticamente a Nihilego (#793) ---
     fun activarEasterEgg() {
-        if (_uiState.value.cargando) return
-        _uiState.update { it.copy(consulta = "793") }
-        ejecutarBusqueda("793")
+        val estado = _uiState.value
+        if (estado.cargando) return
+        ejecutarBusqueda(estado, "793", consultaVisible = "793")
     }
 
-    private fun ejecutarBusqueda(consulta: String) {
-        _uiState.update { it.copy(cargando = true, error = null, pokemon = null) }
+    private fun ejecutarBusqueda(anterior: PokedexUiState, consulta: String, consultaVisible: String = anterior.consulta) {
+        val cargando = anterior.copy(consulta = consultaVisible, cargando = true, error = null, pokemon = null)
+        if (!_uiState.compareAndSet(anterior, cargando)) return
 
         viewModelScope.launch {
             try {
                 val pokemon = repository.buscar(consulta)
+                coroutineContext.ensureActive()
                 _uiState.update { it.copy(cargando = false, pokemon = pokemon) }
             } catch (e: CancellationException) {
+                _uiState.update { it.copy(cargando = false) }
                 throw e
             } catch (e: HttpException) {
                 mostrarError(
@@ -54,6 +61,8 @@ class PokedexViewModel(private val repository: PokemonRepository) : ViewModel() 
                 )
             } catch (e: IOException) {
                 mostrarError("No fue posible conectar con el servidor. Revisa tu conexión a internet e intenta nuevamente.")
+            } catch (e: RespuestaPokemonVacia) {
+                mostrarError("El servidor no devolvió datos del Pokémon. Intenta nuevamente.")
             } catch (e: JsonParseException) {
                 mostrarError("La respuesta no tiene el formato esperado.")
             }

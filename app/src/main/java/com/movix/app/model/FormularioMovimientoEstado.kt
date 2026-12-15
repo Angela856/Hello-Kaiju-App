@@ -5,7 +5,8 @@ data class FormularioMovimientoEstado(
     val tipo: Movimiento.TipoMovimiento = Movimiento.TipoMovimiento.ENTRADA,
     val cantidadText: String = "1",
     val motivo: String = "",
-    val errores: Errores = Errores()
+    val errores: Errores = Errores(),
+    val guardando: Boolean = false
 ) {
     data class Errores(
         val productoError: String? = null,

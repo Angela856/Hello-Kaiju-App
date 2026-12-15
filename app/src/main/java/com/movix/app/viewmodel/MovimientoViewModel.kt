@@ -6,23 +6,29 @@ import com.movix.app.model.FormularioMovimientoEstado
 import com.movix.app.model.Movimiento
 import com.movix.app.model.Producto
 import com.movix.app.repository.InventarioRepository
+import com.movix.app.repository.MovimientoInvalido
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MovimientoViewModel(
-    private val repository: InventarioRepository
+    private val repository: InventarioRepository,
+    private val movimientosPermitidos: () -> Set<Movimiento.TipoMovimiento> = { emptySet() }
 ) : ViewModel() {
+    val tiposDisponibles: List<Movimiento.TipoMovimiento>
+        get() = movimientosPermitidos().toList()
 
-    private val _estadoFormularioMovimiento = MutableStateFlow(FormularioMovimientoEstado())
+    private fun formularioInicial() = FormularioMovimientoEstado(
+        tipo = tiposDisponibles.firstOrNull() ?: Movimiento.TipoMovimiento.ENTRADA
+    )
+
+    private val _estadoFormularioMovimiento = MutableStateFlow(formularioInicial())
     val estadoFormularioMovimiento: StateFlow<FormularioMovimientoEstado> = _estadoFormularioMovimiento.asStateFlow()
 
     val productos: StateFlow<List<Producto>> = repository.productos
@@ -40,7 +46,7 @@ class MovimientoViewModel(
         )
 
     fun onProductoMovimientoChanged(codigo: String) {
-        _estadoFormularioMovimiento.update {
+        actualizarFormulario {
             it.copy(
                 productoCodigo = codigo,
                 errores = it.errores.copy(productoError = null)
@@ -49,7 +55,8 @@ class MovimientoViewModel(
     }
 
     fun onTipoMovimientoChanged(nuevoTipo: Movimiento.TipoMovimiento) {
-        _estadoFormularioMovimiento.update {
+        if (nuevoTipo !in movimientosPermitidos()) return
+        actualizarFormulario {
             it.copy(
                 tipo = nuevoTipo,
                 errores = it.errores.copy(motivoError = null)
@@ -58,7 +65,7 @@ class MovimientoViewModel(
     }
 
     fun onCantidadMovimientoChanged(cantidad: String) {
-        _estadoFormularioMovimiento.update {
+        actualizarFormulario {
             it.copy(
                 cantidadText = cantidad,
                 errores = it.errores.copy(cantidadError = null)
@@ -67,7 +74,7 @@ class MovimientoViewModel(
     }
 
     fun onMotivoMovimientoChanged(motivo: String) {
-        _estadoFormularioMovimiento.update {
+        actualizarFormulario {
             it.copy(
                 motivo = motivo,
                 errores = it.errores.copy(motivoError = null)
@@ -75,8 +82,13 @@ class MovimientoViewModel(
         }
     }
 
+    private fun actualizarFormulario(cambio: (FormularioMovimientoEstado) -> FormularioMovimientoEstado) {
+        _estadoFormularioMovimiento.update { if (it.guardando) it else cambio(it) }
+    }
+
     fun procesarFormularioMovimiento(usuarioActual: String, onExito: () -> Unit) {
         val estado = _estadoFormularioMovimiento.value
+        if (estado.guardando) return
         val cantidadInt = estado.cantidadText.toIntOrNull()
 
         var errProducto: String? = null
@@ -87,8 +99,12 @@ class MovimientoViewModel(
             errProducto = "Debe seleccionar un producto."
         }
 
-        if (cantidadInt == null || cantidadInt <= 0) {
-            errCantidad = "La cantidad debe ser un número entero mayor a 0."
+        if (cantidadInt == null || !estado.tipo.aceptaCantidad(cantidadInt)) {
+            errCantidad = if (estado.tipo == Movimiento.TipoMovimiento.AJUSTE) {
+                "El saldo del ajuste debe ser un número entero entre 0 y ${Int.MAX_VALUE}."
+            } else {
+                "La cantidad debe ser un número entero entre 1 y ${Int.MAX_VALUE}."
+            }
         }
 
         if (estado.tipo == Movimiento.TipoMovimiento.AJUSTE && estado.motivo.isBlank()) {
@@ -102,7 +118,7 @@ class MovimientoViewModel(
         )
 
         if (nuevosErrores.tieneErrores) {
-            _estadoFormularioMovimiento.update { it.copy(errores = nuevosErrores) }
+            actualizarFormulario { it.copy(errores = nuevosErrores) }
             return
         }
 
@@ -114,7 +130,7 @@ class MovimientoViewModel(
             usuarioActual = usuarioActual
         ) { exito, mensajeError ->
             if (exito) {
-                _estadoFormularioMovimiento.value = FormularioMovimientoEstado()
+                _estadoFormularioMovimiento.value = formularioInicial()
                 onExito()
             } else {
                 _estadoFormularioMovimiento.update {
@@ -132,61 +148,35 @@ class MovimientoViewModel(
         usuarioActual: String,
         onResultado: (exito: Boolean, mensaje: String?) -> Unit
     ) {
-        if (cantidad <= 0) {
-            onResultado(false, "La cantidad debe ser mayor que cero.")
+        if (tipo !in movimientosPermitidos()) {
+            onResultado(false, "No tienes permiso para registrar este tipo de movimiento.")
             return
         }
-
-        if (tipo == Movimiento.TipoMovimiento.AJUSTE && motivo.isBlank()) {
-            onResultado(false, "Todo ajuste exige indicar un motivo.")
+        val anterior = _estadoFormularioMovimiento.getAndUpdate {
+            if (it.guardando) it else it.copy(guardando = true, errores = FormularioMovimientoEstado.Errores())
+        }
+        if (anterior.guardando) {
+            onResultado(false, "Ya se está registrando un movimiento.")
             return
         }
 
         viewModelScope.launch {
-            try {
-                val producto = repository.obtenerProductoPorCodigo(codigoProducto)
-                if (producto == null) {
-                    onResultado(false, "El producto no existe.")
-                    return@launch
+            val error = try {
+                if (tipo !in movimientosPermitidos()) {
+                    throw MovimientoInvalido("No tienes permiso para registrar este tipo de movimiento.")
                 }
-
-                val esSalida = tipo == Movimiento.TipoMovimiento.SALIDA_VENTA ||
-                        tipo == Movimiento.TipoMovimiento.SALIDA_CONSUMO
-
-                if (esSalida && cantidad > producto.stockActual) {
-                    onResultado(false, "La cantidad a retirar supera el stock disponible.")
-                    return@launch
-                }
-
-                val nuevoStock = when (tipo) {
-                    Movimiento.TipoMovimiento.ENTRADA -> producto.stockActual + cantidad
-                    Movimiento.TipoMovimiento.SALIDA_VENTA,
-                    Movimiento.TipoMovimiento.SALIDA_CONSUMO -> producto.stockActual - cantidad
-                    Movimiento.TipoMovimiento.AJUSTE -> cantidad
-                }
-
-                val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                val fechaActual = sdf.format(Date())
-
-                val nuevoMovimiento = Movimiento(
-                    id = "M${System.currentTimeMillis()}",
-                    codigoProducto = codigoProducto,
-                    tipo = tipo,
-                    cantidad = cantidad,
-                    motivo = motivo,
-                    fecha = fechaActual,
-                    usuario = usuarioActual
-                )
-
-                repository.registrarMovimiento(nuevoMovimiento)
-                repository.actualizarProducto(producto.copy(stockActual = nuevoStock))
-
-                onResultado(true, null)
+                repository.registrarMovimiento(codigoProducto, tipo, cantidad, motivo, usuarioActual)
+                null
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: MovimientoInvalido) {
+                e.message
             } catch (e: Exception) {
-                onResultado(false, "No fue posible completar el movimiento.")
+                "No fue posible completar el movimiento."
+            } finally {
+                _estadoFormularioMovimiento.update { it.copy(guardando = false) }
             }
+            onResultado(error == null, error)
         }
     }
 

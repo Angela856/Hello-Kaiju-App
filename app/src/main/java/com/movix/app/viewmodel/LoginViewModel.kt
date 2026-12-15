@@ -5,8 +5,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.movix.app.model.FormularioLoginEstado
 import com.movix.app.model.Usuario
+import com.movix.app.model.correoUsuarioValido
+import com.movix.app.remote.EstadoSesion
 import com.movix.app.remote.TokenManager
+import com.movix.app.repository.ErrorAutenticacion
 import com.movix.app.repository.UsuarioRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,12 +21,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class LoginViewModel(
-    private val usuarioRepository: UsuarioRepository = UsuarioRepository()
+    private val usuarioRepository: UsuarioRepository = UsuarioRepository(),
+    internal val tokenManager: TokenManager = TokenManager.compartido
 ) : ViewModel() {
-
-    object SesionActual {
-        var usuarioLogueado: Usuario? = null
-    }
+    val sesion = tokenManager.estado
+    private var autenticacion: Job? = null
 
     private val _estadoFormulario =
         MutableStateFlow(FormularioLoginEstado())
@@ -27,12 +33,9 @@ class LoginViewModel(
     val estadoFormulario: StateFlow<FormularioLoginEstado> =
         _estadoFormulario.asStateFlow()
 
-    private val emailRegex =
-        Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
-
     fun onCorreoChanged(nuevoCorreo: String) {
         _estadoFormulario.update {
-            it.copy(
+            if (it.autenticando) it else it.copy(
                 correo = nuevoCorreo,
                 errorCorreo = null,
                 errorCredenciales = null
@@ -42,7 +45,7 @@ class LoginViewModel(
 
     fun onContraseniaChanged(nuevaContrasenia: String) {
         _estadoFormulario.update {
-            it.copy(
+            if (it.autenticando) it else it.copy(
                 contrasenia = nuevaContrasenia,
                 errorContrasenia = null,
                 errorCredenciales = null
@@ -51,16 +54,17 @@ class LoginViewModel(
     }
 
     fun validarEIniciarSesion() {
-
-        val entrada = _estadoFormulario.value.correo.trim()
-        val contrasenia = _estadoFormulario.value.contrasenia
+        val formulario = _estadoFormulario.value
+        if (formulario.autenticando || sesion.value is EstadoSesion.Autenticada) return
+        val entrada = formulario.correo.trim()
+        val contrasenia = formulario.contrasenia
 
         // 1. Validar correo electrónico
         val errorCorreo = when {
             entrada.isBlank() ->
                 "Ingresa tu correo electrónico."
 
-            !emailRegex.matches(entrada) ->
+            !correoUsuarioValido(entrada) ->
                 "El formato del correo electrónico no es válido."
 
             else -> null
@@ -89,54 +93,56 @@ class LoginViewModel(
             return
         }
 
-        // 3. Autenticar contra el repositorio
-        viewModelScope.launch {
+        val ocupado = formulario.copy(autenticando = true, errorCorreo = null, errorContrasenia = null, errorCredenciales = null)
+        if (!_estadoFormulario.compareAndSet(formulario, ocupado)) return
+
+        val intento = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val tarea = coroutineContext[Job]
             try {
-                val usuarioEncontrado =
-                    usuarioRepository.autenticar(
-                        entrada,
-                        contrasenia
-                    )
-
-                if (usuarioEncontrado == null) {
-                    _estadoFormulario.update {
-                        it.copy(
-                            errorCorreo = null,
-                            errorContrasenia = null,
-                            errorCredenciales =
-                                "Correo o contraseña incorrectos."
-                        )
-                    }
-                    return@launch
+                val resultado = usuarioRepository.autenticar(entrada, contrasenia)
+                coroutineContext.ensureActive()
+                if (resultado == null) {
+                    _estadoFormulario.update { it.copy(errorCredenciales = "Correo o contraseña incorrectos.") }
+                } else {
+                    _estadoFormulario.update { it.copy(contrasenia = "") }
+                    tokenManager.iniciar(resultado)
                 }
-
-                // 4. Autenticación exitosa
-                SesionActual.usuarioLogueado = usuarioEncontrado
-
-                _estadoFormulario.update {
-                    it.copy(
-                        usuarioSeleccionado = usuarioEncontrado,
-                        errorCorreo = null,
-                        errorContrasenia = null,
-                        errorCredenciales = null
-                    )
-                }
-
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ErrorAutenticacion) {
+                coroutineContext.ensureActive()
+                _estadoFormulario.update { it.copy(errorCredenciales = e.message) }
             } catch (e: Exception) {
-                _estadoFormulario.update {
-                    it.copy(
-                        errorCredenciales = e.message
-                            ?: "Error al conectar con el servidor."
-                    )
+                coroutineContext.ensureActive()
+                _estadoFormulario.update { it.copy(errorCredenciales = "Error al conectar con el servidor.") }
+            } finally {
+                if (autenticacion === tarea) {
+                    autenticacion = null
+                    _estadoFormulario.update { it.copy(autenticando = false) }
                 }
             }
+        }
+        autenticacion = intento
+        intento.start()
+    }
+
+    internal suspend fun revalidarSesion(activa: EstadoSesion.Autenticada) {
+        try {
+            usuarioRepository.revalidar(tokenManager, activa)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Ante una verificación fallida, una cuenta administrativa debe volver a autenticarse.
+            if (activa.usuario.rol == Usuario.Rol.ADMINISTRADOR) tokenManager.invalidar(activa)
         }
     }
 
     // 5. Cerrar sesión
     fun cerrarSesion() {
-        TokenManager.limpiar()
-        SesionActual.usuarioLogueado = null
+        val anterior = autenticacion
+        autenticacion = null
+        anterior?.cancel()
+        tokenManager.limpiar()
         _estadoFormulario.value = FormularioLoginEstado()
     }
 }

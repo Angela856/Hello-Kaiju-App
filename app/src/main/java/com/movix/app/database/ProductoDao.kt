@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.movix.app.model.DatosEdicionProducto
 import com.movix.app.model.Producto
 import kotlinx.coroutines.flow.Flow
 
@@ -19,12 +20,17 @@ interface ProductoDao {
         @Query("SELECT * FROM productos WHERE codigo = :codigo LIMIT 1")
         suspend fun obtenerPorCodigo(codigo: String): Producto?
 
-        // suspend: una operación de base de datos nunca bloquea el hilo principal
-        @Insert(onConflict = OnConflictStrategy.REPLACE)
+        @Query("SELECT codigo FROM productos")
+        suspend fun obtenerCodigos(): List<String>
+
+        @Insert(onConflict = OnConflictStrategy.ABORT)
         suspend fun insertar(producto: Producto)
 
         @Update
-        suspend fun actualizar(producto: Producto)
+        suspend fun actualizar(producto: Producto): Int
+
+        @Update(entity = Producto::class)
+        suspend fun actualizarFicha(datos: DatosEdicionProducto): Int
 
         @Delete
         suspend fun eliminar(producto: Producto)

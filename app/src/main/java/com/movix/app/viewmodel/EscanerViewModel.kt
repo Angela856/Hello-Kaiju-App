@@ -2,6 +2,7 @@ package com.movix.app.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.movix.app.model.resolverCodigoProducto
 import com.movix.app.repository.InventarioRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,9 +22,8 @@ class EscanerViewModel(
         repository.productos,
         _codigo
     ) { productos, codigo ->
-        productos.find {
-            it.codigo.equals(codigo.trim(), ignoreCase = true)
-        }
+        val encontrado = resolverCodigoProducto(codigo, productos.map { it.codigo })
+        productos.find { it.codigo == encontrado }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
