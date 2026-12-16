@@ -135,3 +135,6 @@ La conexión al backend depende del túnel activo y del reenvío USB. Si se pier
 - [Sketch, wireframes y mockups](https://drive.google.com/drive/folders/1xR_uXHBmCtapYyAKesBxrgiL0XQPg-tE?usp=drive_link)
 - [Documentación del Easter Egg](https://docs.google.com/document/d/1TCpySGTrho_xuEusXpnL3jl4OUy-alwqnfyMTL82FHQ/edit?usp=drive_link)
 - [Tablero de planificación en Trello](https://trello.com/b/wayHibfA/movixapp)
+
+## Presentación 
+- [Presentación EFT](https://drive.google.com/drive/folders/1HheCLgKxsONNQYbrDfwHs_BQdm_zB_ds?usp=sharing)
